@@ -1,0 +1,37 @@
+[
+  {"id": "real_sf_01", "category": "single_function", "query": "Where is IVFFlatRepoIndex.build_clusters implemented?", "expected_targets": ["build_clusters"], "expected_abstain": false},
+  {"id": "real_sf_02", "category": "single_function", "query": "How does SQLiteHybridStore.search_dense query the vector index?", "expected_targets": ["search_dense"], "expected_abstain": false},
+  {"id": "real_sf_03", "category": "single_function", "query": "Show me reciprocal_rank_fusion definition", "expected_targets": ["reciprocal_rank_fusion"], "expected_abstain": false},
+  {"id": "real_sf_04", "category": "single_function", "query": "How does HeuristicCrossEncoderReranker.rerank score candidates?", "expected_targets": ["rerank"], "expected_abstain": false},
+  {"id": "real_sf_05", "category": "single_function", "query": "Where is verify_citations defined?", "expected_targets": ["verify_citations"], "expected_abstain": false},
+  {"id": "real_sf_06", "category": "single_function", "query": "Locate PythonASTExtractor.parse_source in devgraph/ingestion/ast_parser.py", "expected_targets": ["parse_source"], "expected_abstain": false},
+  {"id": "real_sf_07", "category": "single_function", "query": "How does CodeGraphStore.get_blast_radius traverse upstream and downstream neighbors?", "expected_targets": ["get_blast_radius"], "expected_abstain": false},
+  {"id": "real_sf_08", "category": "single_function", "query": "Where is IngestionPipeline.ingest_repository implemented?", "expected_targets": ["ingest_repository"], "expected_abstain": false},
+  {"id": "real_sf_09", "category": "single_function", "query": "What does authorize_request check for RBAC and API keys?", "expected_targets": ["authorize_request"], "expected_abstain": false},
+  {"id": "real_sf_10", "category": "single_function", "query": "Show validate_repo_path implementation", "expected_targets": ["validate_repo_path"], "expected_abstain": false},
+
+  {"id": "real_mh_01", "category": "multi_hop", "query": "What breaks if I change reciprocal_rank_fusion?", "expected_targets": ["reciprocal_rank_fusion", "retrieve_candidates"], "expected_abstain": false},
+  {"id": "real_mh_02", "category": "multi_hop", "query": "Which functions call verify_citations across the codebase?", "expected_targets": ["verify_citations", "_node_verify", "astream_query"], "expected_abstain": false},
+  {"id": "real_mh_03", "category": "multi_hop", "query": "What is the blast radius if classify_query changes?", "expected_targets": ["classify_query", "retrieve_candidates", "_node_classify"], "expected_abstain": false},
+  {"id": "real_mh_04", "category": "multi_hop", "query": "What downstream functions does ingest_repository call?", "expected_targets": ["ingest_repository", "resolve_repository_edges", "enrich_nodes"], "expected_abstain": false},
+  {"id": "real_mh_05", "category": "multi_hop", "query": "What callers depend on validate_repo_path?", "expected_targets": ["validate_repo_path", "register_repo", "ingest"], "expected_abstain": false},
+  {"id": "real_mh_06", "category": "multi_hop", "query": "What breaks if apply_token_budget changes?", "expected_targets": ["apply_token_budget", "rerank"], "expected_abstain": false},
+  {"id": "real_mh_07", "category": "multi_hop", "query": "Which classes inherit from BaseHybridStore?", "expected_targets": ["BaseHybridStore", "SQLiteHybridStore", "PostgresHybridStore"], "expected_abstain": false},
+  {"id": "real_mh_08", "category": "multi_hop", "query": "How does retrieve_and_rerank call into rerank and _check_abstention?", "expected_targets": ["retrieve_and_rerank", "rerank", "_check_abstention"], "expected_abstain": false},
+  {"id": "real_mh_09", "category": "multi_hop", "query": "What callers use compute_sha256?", "expected_targets": ["compute_sha256", "parse_source", "ingest_repository"], "expected_abstain": false},
+  {"id": "real_mh_10", "category": "multi_hop", "query": "What breaks if resolve_repository_edges changes?", "expected_targets": ["resolve_repository_edges", "ingest_repository"], "expected_abstain": false},
+
+  {"id": "real_gh_01", "category": "git_history", "query": "Why was IVFFlatRepoIndex search modified in recent commits?", "expected_targets": ["search"], "expected_commit_tag": "ivf_kmeans_probe", "expected_abstain": false},
+  {"id": "real_gh_02", "category": "git_history", "query": "What recent commit tuned HeuristicCrossEncoderReranker rerank scoring?", "expected_targets": ["rerank"], "expected_commit_tag": "rerank_category_tune", "expected_abstain": false},
+  {"id": "real_gh_03", "category": "git_history", "query": "Which commit added dynamic Python call uncertainty labeling in _resolve_single_repo_edges?", "expected_targets": ["_resolve_single_repo_edges"], "expected_commit_tag": "dynamic_call_uncertainty", "expected_abstain": false},
+  {"id": "real_gh_04", "category": "git_history", "query": "Why was verify_citations modified in recent commits?", "expected_targets": ["verify_citations"], "expected_commit_tag": "citation_line_verify", "expected_abstain": false},
+  {"id": "real_gh_05", "category": "git_history", "query": "What recent commit touched validate_repo_path security checks?", "expected_targets": ["validate_repo_path"], "expected_commit_tag": "repo_path_allowlist", "expected_abstain": false},
+  {"id": "real_gh_06", "category": "git_history", "query": "Show recent commit history for SQLiteHybridStore upsert_nodes", "expected_targets": ["upsert_nodes"], "expected_commit_tag": "sqlite_fts_batch", "expected_abstain": false},
+
+  {"id": "real_un_01", "category": "unanswerable", "query": "How does KubernetesPodAutoscaler scale GPU nodes?", "expected_targets": [], "expected_abstain": true},
+  {"id": "real_un_02", "category": "unanswerable", "query": "Where is StripeBillingWebhookSignature verified?", "expected_targets": [], "expected_abstain": true},
+  {"id": "real_un_03", "category": "unanswerable", "query": "What does SnowflakeWarehouseConnector use for OAuth?", "expected_targets": [], "expected_abstain": true},
+  {"id": "real_un_04", "category": "unanswerable", "query": "How does KafkaDeadLetterConsumer handle Avro schemas?", "expected_targets": [], "expected_abstain": true},
+  {"id": "real_un_05", "category": "unanswerable", "query": "Where is TerraformAwsVpcPeering configured?", "expected_targets": [], "expected_abstain": true},
+  {"id": "real_un_06", "category": "unanswerable", "query": "How does PyTorchDistributedDataParallel sync gradients?", "expected_targets": [], "expected_abstain": true}
+]

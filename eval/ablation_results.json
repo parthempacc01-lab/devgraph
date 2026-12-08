@@ -1,0 +1,54 @@
+{
+  "ingestion": {
+    "repo_path": "C:\\Users\\parth\\AppData\\Local\\Temp\\tmpwtlxs7p2\\bench_repo",
+    "repo_id": "bench",
+    "files_scanned": 12,
+    "files_added": 12,
+    "files_updated": 0,
+    "files_deleted": 0,
+    "files_unchanged": 0,
+    "nodes_indexed": 51,
+    "edges_indexed": 118,
+    "commits_indexed": 5,
+    "duration_ms": 117.52
+  },
+  "results": [
+    {
+      "stage": "V1: Naive 500-char + Dense",
+      "recall_at_5": 0.8167,
+      "mrr": 0.8323,
+      "faithfulness": 1.0,
+      "abstention_accuracy": 1.0,
+      "p95_latency_ms": 7.65,
+      "num_queries": 60
+    },
+    {
+      "stage": "V2: AST Chunking + Dense",
+      "recall_at_5": 0.9217,
+      "mrr": 0.9667,
+      "faithfulness": 1.0,
+      "abstention_accuracy": 1.0,
+      "p95_latency_ms": 9.35,
+      "num_queries": 60
+    },
+    {
+      "stage": "V3: AST + Hybrid (Dense+BM25 RRF) + Graph 1-hop",
+      "recall_at_5": 0.9467,
+      "mrr": 0.97,
+      "faithfulness": 1.0,
+      "abstention_accuracy": 1.0,
+      "p95_latency_ms": 14.07,
+      "num_queries": 60
+    },
+    {
+      "stage": "V4: V3 + Cross-Encoder Reranker",
+      "recall_at_5": 0.9833,
+      "mrr": 0.97,
+      "faithfulness": 1.0,
+      "abstention_accuracy": 1.0,
+      "p95_latency_ms": 21.06,
+      "num_queries": 60
+    }
+  ],
+  "markdown_table": "| Stage | Recall@5 | MRR | Faithfulness | Abstention Acc | p95 Latency (ms) |\n| --- | ---: | ---: | ---: | ---: | ---: |\n| V1: Naive 500-char + Dense | 0.817 | 0.832 | 1.000 | 1.000 | 7.65 |\n| V2: AST Chunking + Dense | 0.922 | 0.967 | 1.000 | 1.000 | 9.35 |\n| V3: AST + Hybrid (Dense+BM25 RRF) + Graph 1-hop | 0.947 | 0.970 | 1.000 | 1.000 | 14.07 |\n| V4: V3 + Cross-Encoder Reranker | 0.983 | 0.970 | 1.000 | 1.000 | 21.06 |"
+}

@@ -1,0 +1,37 @@
+{
+  "results": [
+    {
+      "symbols": 1000,
+      "dim": 384,
+      "ingest_total_ms": 536.82,
+      "ivf_p50_ms": 1.642,
+      "ivf_p95_ms": 3.215,
+      "ivf_qps": 522.9,
+      "bruteforce_sqlite_p50_ms": 38.415,
+      "bruteforce_sqlite_p95_ms": 53.929,
+      "ann_recall_at_10_vs_exact": 0.9833
+    },
+    {
+      "symbols": 10000,
+      "dim": 384,
+      "ingest_total_ms": 6354.81,
+      "ivf_p50_ms": 4.084,
+      "ivf_p95_ms": 6.208,
+      "ivf_qps": 237.5,
+      "bruteforce_sqlite_p50_ms": 390.064,
+      "bruteforce_sqlite_p95_ms": 451.892,
+      "ann_recall_at_10_vs_exact": 0.9967
+    },
+    {
+      "symbols": 100000,
+      "dim": 384,
+      "ingest_total_ms": 83269.38,
+      "ivf_p50_ms": 9.526,
+      "ivf_p95_ms": 12.926,
+      "ivf_qps": 101.3,
+      "bruteforce_sqlite_p50_ms": null,
+      "bruteforce_sqlite_p95_ms": null,
+      "ann_recall_at_10_vs_exact": 0.9933
+    }
+  ]
+}

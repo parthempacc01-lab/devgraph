@@ -1,0 +1,52 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: devgraph-postgres
+    environment:
+      POSTGRES_USER: ${DEVGRAPH_POSTGRES_USER:-devgraph}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      POSTGRES_DB: ${DEVGRAPH_POSTGRES_DB:-devgraph}
+    secrets:
+      - postgres_password
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./devgraph/storage/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DEVGRAPH_POSTGRES_USER:-devgraph} -d ${DEVGRAPH_POSTGRES_DB:-devgraph}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: devgraph-redis
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: devgraph-ollama
+    ports:
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+
+secrets:
+  postgres_password:
+    file: ./secrets/postgres_password.txt
+  devgraph_api_keys:
+    file: ./secrets/api_keys.txt
+
+volumes:
+  postgres_data:
+  redis_data:
+  ollama_data:

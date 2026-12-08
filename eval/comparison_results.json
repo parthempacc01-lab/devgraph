@@ -1,0 +1,63 @@
+{
+  "dataset": "real_devgraph_codebase",
+  "ingestion": {
+    "repo_path": "C:\\Users\\parth\\AppData\\Local\\Temp\\tmp74xb41o3\\real_devgraph",
+    "repo_id": "real_devgraph",
+    "files_scanned": 31,
+    "files_added": 31,
+    "files_updated": 0,
+    "files_deleted": 0,
+    "files_unchanged": 0,
+    "nodes_indexed": 350,
+    "edges_indexed": 2326,
+    "commits_indexed": 7,
+    "duration_ms": 4785.18
+  },
+  "commit_tags": {
+    "ivf_kmeans_probe": "5c41b13",
+    "rerank_category_tune": "120eede",
+    "dynamic_call_uncertainty": "cd9a76f",
+    "citation_line_verify": "13110e2",
+    "repo_path_allowlist": "c3bf45f",
+    "sqlite_fts_batch": "f5aed7d"
+  },
+  "results": [
+    {
+      "system": "Simple Code Search (Keyword / Grep)",
+      "recall_at_5": 0.609,
+      "mrr": 0.7077,
+      "multihop_blast_recall": 0.5333,
+      "git_attribution_recall": 0.4167,
+      "citation_verification_rate": 0.0,
+      "abstention_accuracy": 0.0,
+      "p95_latency_ms": 20.39,
+      "local_only_zero_egress": true,
+      "num_queries": 32
+    },
+    {
+      "system": "Chat-Style Retrieval (500-char Dense RAG)",
+      "recall_at_5": 0.5321,
+      "mrr": 0.5878,
+      "multihop_blast_recall": 0.4333,
+      "git_attribution_recall": 0.4167,
+      "citation_verification_rate": 0.0,
+      "abstention_accuracy": 0.0,
+      "p95_latency_ms": 1.64,
+      "local_only_zero_egress": true,
+      "num_queries": 32
+    },
+    {
+      "system": "DevGraph GraphRAG (AST + Hybrid + Graph + Git + Verifier)",
+      "recall_at_5": 0.8974,
+      "mrr": 0.9808,
+      "multihop_blast_recall": 0.9333,
+      "git_attribution_recall": 0.9167,
+      "citation_verification_rate": 1.0,
+      "abstention_accuracy": 1.0,
+      "p95_latency_ms": 109.07,
+      "local_only_zero_egress": true,
+      "num_queries": 32
+    }
+  ],
+  "markdown_table": "| System | Recall@5 | MRR | Multi-Hop Blast | Git Attribution | Verified Citations | Abstention Acc | p95 (ms) |\n| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n| Simple Code Search (Keyword / Grep) | 0.609 | 0.708 | 0.533 | 0.417 | 0.000 | 0.000 | 20.39 |\n| Chat-Style Retrieval (500-char Dense RAG) | 0.532 | 0.588 | 0.433 | 0.417 | 0.000 | 0.000 | 1.64 |\n| DevGraph GraphRAG (AST + Hybrid + Graph + Git + Verifier) | 0.897 | 0.981 | 0.933 | 0.917 | 1.000 | 1.000 | 109.07 |"
+}

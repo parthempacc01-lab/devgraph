@@ -1,0 +1,1225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DevGraph — Local AST &amp; Git GraphRAG Explorer</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #131c31;
+      --panel-alt: #0f172a;
+      --border: #26354d;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #818cf8;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --err: #f87171;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 20px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.1rem; }
+    .badge {
+      font-size: 0.72rem; padding: 2px 8px; border-radius: 999px;
+      background: rgba(56,189,248,0.14); color: var(--accent); border: 1px solid rgba(56,189,248,0.35);
+      font-weight: 600;
+    }
+    .badge.local {
+      background: rgba(52,211,153,0.14); color: var(--ok); border-color: rgba(52,211,153,0.35);
+    }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    input, select, button {
+      background: var(--panel-alt); color: var(--text); border: 1px solid var(--border);
+      border-radius: 6px; padding: 6px 10px; font-size: 0.85rem;
+    }
+    input:focus, select:focus { outline: 1px solid var(--accent); border-color: var(--accent); }
+    button {
+      background: #0284c7; border-color: #0369a1; cursor: pointer; font-weight: 600;
+      display: inline-flex; align-items: center; gap: 6px; transition: background 0.15s, opacity 0.15s;
+    }
+    button:hover:not(:disabled) { background: #0369a1; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    button.secondary { background: var(--panel-alt); border-color: var(--border); }
+    button.secondary:hover:not(:disabled) { background: #1e293b; }
+    button.danger { background: rgba(248,113,113,0.15); border-color: rgba(248,113,113,0.4); color: var(--err); }
+    button.danger:hover:not(:disabled) { background: rgba(248,113,113,0.28); }
+    button.sm { padding: 4px 8px; font-size: 0.76rem; }
+
+    .container { max-width: 1680px; margin: 0 auto; padding: 14px 20px 28px; }
+    .alert-banner {
+      display: none; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; font-size: 0.86rem;
+      border: 1px solid var(--border); background: var(--panel);
+    }
+    .alert-banner.show { display: flex; }
+    .alert-banner.err { border-color: rgba(248,113,113,0.5); background: rgba(248,113,113,0.1); color: #fecaca; }
+    .alert-banner.ok { border-color: rgba(52,211,153,0.45); background: rgba(52,211,153,0.1); color: #a7f3d0; }
+    .alert-banner.warn { border-color: rgba(251,191,36,0.45); background: rgba(251,191,36,0.1); color: #fde68a; }
+
+    .main-grid {
+      display: grid;
+      grid-template-columns: 0.95fr 1.25fr;
+      gap: 16px;
+      align-items: start;
+    }
+    .main-grid.graph-expanded { grid-template-columns: 1fr; }
+    @media (max-width: 1120px) { .main-grid { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-bottom: 14px;
+    }
+    .card h2 {
+      margin: 0 0 10px; font-size: 0.98rem; color: #f8fafc;
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+    .grow { flex: 1; min-width: 180px; }
+    .muted { color: var(--muted); font-size: 0.8rem; }
+
+    .pill {
+      display: inline-block; font-size: 0.74rem; padding: 2px 8px; border-radius: 999px;
+      background: rgba(129,140,248,0.16); color: #c7d2fe; border: 1px solid rgba(129,140,248,0.3);
+      margin: 2px 4px 2px 0;
+    }
+    .pill.ok { background: rgba(52,211,153,0.14); color: var(--ok); border-color: rgba(52,211,153,0.35); }
+    .pill.warn { background: rgba(251,191,36,0.14); color: var(--warn); border-color: rgba(251,191,36,0.35); }
+    .pill.err { background: rgba(248,113,113,0.14); color: var(--err); border-color: rgba(248,113,113,0.35); }
+    .pill.accent { background: rgba(56,189,248,0.14); color: var(--accent); border-color: rgba(56,189,248,0.35); }
+
+    .chip-btn {
+      background: var(--panel-alt); border: 1px solid var(--border); color: var(--text);
+      border-radius: 999px; padding: 3px 10px; font-size: 0.76rem; cursor: pointer;
+    }
+    .chip-btn:hover { border-color: var(--accent); color: var(--accent); background: rgba(56,189,248,0.08); }
+
+    .onboarding-steps {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-top: 8px;
+    }
+    .step-box {
+      background: var(--panel-alt); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
+    }
+    .step-box strong { color: var(--accent); display: block; font-size: 0.84rem; margin-bottom: 3px; }
+
+    .answer-box {
+      background: var(--panel-alt); border: 1px solid var(--border); border-radius: 8px;
+      padding: 12px; white-space: pre-wrap; font-size: 0.88rem; min-height: 96px;
+    }
+    .chunk-item {
+      background: var(--panel-alt); border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px 12px; margin-top: 10px;
+    }
+    .chunk-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-weight: 600; font-size: 0.88rem; }
+    .breakdown-bar {
+      display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; padding: 6px 8px;
+      background: rgba(15,23,42,0.8); border-radius: 6px; border: 1px solid rgba(51,65,85,0.6);
+      font-size: 0.74rem; color: var(--muted);
+    }
+    pre.code {
+      background: #070b14; border: 1px solid var(--border); border-radius: 6px;
+      padding: 8px; overflow-x: auto; font-size: 0.77rem; margin: 8px 0 0; max-height: 175px;
+    }
+
+    /* Graph Canvas */
+    .graph-wrap {
+      position: relative;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: radial-gradient(circle at center, #0f192d 0%, #070c17 100%);
+      overflow: hidden;
+    }
+    #graphCanvas {
+      width: 100%;
+      height: 640px;
+      display: block;
+      cursor: grab;
+      user-select: none;
+    }
+    .main-grid.graph-expanded #graphCanvas { height: 78vh; }
+    #graphCanvas:active { cursor: grabbing; }
+
+    .graph-hud {
+      position: absolute; top: 10px; right: 10px; display: flex; gap: 6px; z-index: 10;
+      background: rgba(15,23,42,0.85); padding: 4px 6px; border-radius: 8px; border: 1px solid var(--border);
+    }
+    .graph-center-badge {
+      position: absolute; top: 10px; left: 10px; z-index: 10;
+      background: rgba(15,23,42,0.88); padding: 4px 10px; border-radius: 8px; border: 1px solid var(--border);
+      font-size: 0.78rem; color: var(--text);
+    }
+    .graph-tooltip {
+      position: absolute; pointer-events: none; z-index: 20; display: none;
+      background: rgba(11,17,32,0.96); border: 1px solid var(--accent); border-radius: 8px;
+      padding: 8px 10px; font-size: 0.78rem; max-width: 310px; box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+    }
+    .legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 0.78rem; color: var(--muted); margin-top: 8px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 4px; vertical-align: middle; }
+
+    .repo-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin-top: 6px; }
+    .repo-table th, .repo-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+    .repo-table th { color: var(--muted); font-weight: 600; }
+
+    .bench-table { width: 100%; border-collapse: collapse; font-size: 0.79rem; margin-top: 8px; }
+    .bench-table th, .bench-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: right; }
+    .bench-table th:first-child, .bench-table td:first-child { text-align: left; }
+    .bench-table tr.highlight { background: rgba(56,189,248,0.08); font-weight: 600; }
+
+    .spinner {
+      width: 13px; height: 13px; border: 2px solid rgba(255,255,255,0.25);
+      border-top-color: #fff; border-radius: 50%; animation: spin 0.7s linear infinite; display: inline-block;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span>DevGraph</span>
+      <span class="badge">AST + Git GraphRAG</span>
+      <span class="badge local">100% Local &amp; Private</span>
+    </div>
+    <div class="toolbar">
+      <input id="apiKeyInput" type="password" placeholder="API Key (if auth enabled)" style="width:180px;" />
+      <select id="repoSelect" onchange="onRepoChanged()"><option value="default">default</option></select>
+      <button class="secondary sm" id="btnRefreshRepos" onclick="loadRepos()">Refresh</button>
+      <button class="sm" id="btnIngestTop" onclick="ingestSelected(false)">Ingest Selected</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <div id="alertBanner" class="alert-banner">
+      <span id="alertText"></span>
+      <button class="secondary sm" onclick="hideAlert()">Dismiss</button>
+    </div>
+
+    <!-- Onboarding Card -->
+    <div id="onboardingCard" class="card">
+      <h2>
+        <span>Quickstart Onboarding — Local Code Intelligence in 3 Steps</span>
+        <button class="secondary sm" onclick="toggleOnboarding()">Hide Guide</button>
+      </h2>
+      <div class="muted">
+        DevGraph indexes AST symbols, cross-file calls, and Git commits locally with zero external cloud calls.
+      </div>
+      <div class="onboarding-steps">
+        <div class="step-box">
+          <strong>1. Register Local Repository</strong>
+          Point <code>repo_path</code> to a folder inside <code>allowed_repo_roots</code> (e.g. <code>.</code>) and give it a short ID.
+        </div>
+        <div class="step-box">
+          <strong>2. Ingest AST &amp; Git History</strong>
+          Click <b>Ingest</b> to parse Python/TS/JS/Go/Java/Rust ASTs, build the NetworkX call graph, and map commits to functions.
+        </div>
+        <div class="step-box">
+          <strong>3. Query &amp; Inspect Blast Radius</strong>
+          Ask structural, temporal, or symbol questions below—or click any symbol in the 1–2 hop Graph Explorer to trace callers &amp; uncertain dynamic calls.
+        </div>
+      </div>
+    </div>
+
+    <!-- Repository Manager -->
+    <div class="card">
+      <h2>
+        <span>Repository Management</span>
+        <span class="row" style="margin:0;">
+          <button class="secondary sm" onclick="toggleBenchmarks()">Why DevGraph vs ChatGPT</button>
+          <button class="secondary sm" onclick="toggleOnboarding(true)">Show Onboarding</button>
+        </span>
+      </h2>
+      <div class="row">
+        <input id="regId" placeholder="repo_id (e.g. my-service)" style="width:170px;" />
+        <input id="regPath" class="grow" placeholder="Local path inside allowed_repo_roots (e.g. .)" />
+        <input id="regName" placeholder="Display name (optional)" style="width:170px;" />
+        <button id="btnRegister" class="secondary" onclick="registerRepo()">Register Local Repo</button>
+      </div>
+      <div class="row">
+        <input id="ghId" placeholder="repo_id (e.g. httpx)" style="width:170px;" />
+        <input id="ghUrl" class="grow" placeholder="Public GitHub HTTPS URL (e.g. https://github.com/encode/httpx)" />
+        <input id="ghBranch" placeholder="Branch (optional)" style="width:170px;" />
+        <button id="btnImportGh" class="secondary" onclick="importGithubRepo()">Import GitHub Repo</button>
+      </div>
+      <div id="repoStatus" class="muted"></div>
+      <div id="repoTableWrap"></div>
+    </div>
+
+    <!-- Value Beyond ChatGPT Panel (collapsible) -->
+    <div id="benchmarkCard" class="card" style="display:none;">
+      <h2>
+        <span>Why DevGraph Outperforms Simple Code Search &amp; ChatGPT-Style Chunk RAG</span>
+        <button class="secondary sm" onclick="toggleBenchmarks()">Close</button>
+      </h2>
+      <div id="highlightsRow" class="row"></div>
+      <div id="benchmarkTableWrap" class="muted">Loading measured real-repository benchmarks...</div>
+    </div>
+
+    <div id="mainGrid" class="main-grid">
+      <!-- Left Column: Query, Saved Queries, Answer, Why Selected -->
+      <section>
+        <div class="card">
+          <h2>
+            <span>Query Codebase</span>
+            <span class="row" style="margin:0;">
+              <label class="muted"><input id="streamToggle" type="checkbox" checked /> Stream SSE</label>
+            </span>
+          </h2>
+          <div class="row">
+            <input id="queryInput" class="grow" placeholder="Ask about symbols, blast radius, or commit history..." onkeydown="if(event.key==='Enter') runQuery()" />
+            <button id="btnAsk" onclick="runQuery()">Ask</button>
+          </div>
+          <div class="row">
+            <select id="filterLang">
+              <option value="">All languages</option>
+              <option value="python">Python</option>
+              <option value="typescript">TypeScript</option>
+              <option value="javascript">JavaScript</option>
+              <option value="go">Go</option>
+              <option value="java">Java</option>
+              <option value="rust">Rust</option>
+            </select>
+            <select id="filterType">
+              <option value="">All symbol types</option>
+              <option value="function">Function</option>
+              <option value="method">Method</option>
+              <option value="class">Class / Struct</option>
+              <option value="module">Module</option>
+              <option value="commit">Commit</option>
+            </select>
+            <input id="filterPrefix" placeholder="File prefix (e.g. auth/)" style="width:155px;" />
+            <button class="secondary sm" onclick="saveCurrentQuery()">Save Query</button>
+          </div>
+
+          <div class="row" style="margin-top:6px;">
+            <span class="muted">Try:</span>
+            <button class="chip-btn" onclick="applySampleQuery('What breaks if I change parse_token?')">Blast radius</button>
+            <button class="chip-btn" onclick="applySampleQuery('Why was parse_token modified in recent commits?')">Git history</button>
+            <button class="chip-btn" onclick="applySampleQuery('Where is reciprocal_rank_fusion implemented?')">Symbol lookup</button>
+            <button class="chip-btn" onclick="applySampleQuery('How does StripeBillingWebhook verify signatures?')">Abstention check</button>
+          </div>
+
+          <div id="savedQueriesWrap" style="margin:6px 0;"></div>
+          <div id="stageBadges" style="margin:6px 0;"></div>
+          <div id="answerBox" class="answer-box">Submit a query to see grounded answers, verified [file:line] / [commit:hash] citations, blast radius, and uncertain dynamic call warnings.</div>
+          <div id="confidenceBar" style="margin-top:8px;"></div>
+        </div>
+
+        <div class="card">
+          <h2>Retrieved Symbols &amp; Why Results Were Selected</h2>
+          <div id="chunksList" class="muted">No symbols retrieved yet.</div>
+        </div>
+      </section>
+
+      <!-- Right Column: Interactive Clustered 1-2 Hop Graph Explorer -->
+      <section>
+        <div class="card">
+          <h2>
+            <span>Interactive Call &amp; Dependency Graph</span>
+            <span class="row" style="margin:0;">
+              <input id="graphCenter" list="symbolOptions" placeholder="Center symbol (auto-picked)" style="width:185px;" />
+              <datalist id="symbolOptions"></datalist>
+              <select id="graphHops" onchange="loadGraph()" title="Neighborhood hops">
+                <option value="1">1 hop</option>
+                <option value="2" selected>2 hops</option>
+              </select>
+              <label class="muted"><input id="clusterToggle" type="checkbox" checked onchange="renderCurrentGraph()" /> Cluster by module</label>
+              <label class="muted"><input id="allLabelsToggle" type="checkbox" onchange="renderCurrentGraph()" /> All labels</label>
+              <button id="btnVisualize" class="secondary sm" onclick="loadGraph()">Focus</button>
+              <button class="secondary sm" id="btnExpandGraph" onclick="toggleExpandGraph()">Expand</button>
+            </span>
+          </h2>
+
+          <div class="graph-wrap" id="graphWrap">
+            <div class="graph-center-badge" id="graphCenterBadge">Focused: auto (1–2 hops)</div>
+            <div class="graph-hud">
+              <button class="secondary sm" onclick="zoomBy(1.22)" title="Zoom in">+</button>
+              <button class="secondary sm" onclick="zoomBy(0.82)" title="Zoom out">-</button>
+              <button class="secondary sm" onclick="resetView()" title="Reset zoom &amp; pan">Reset</button>
+            </div>
+            <svg id="graphCanvas" viewBox="0 0 960 640"></svg>
+            <div class="graph-tooltip" id="graphTooltip"></div>
+          </div>
+
+          <div class="legend">
+            <span><span class="dot" style="background:#38bdf8"></span>Module</span>
+            <span><span class="dot" style="background:#a78bfa"></span>Class</span>
+            <span><span class="dot" style="background:#34d399"></span>Function</span>
+            <span><span class="dot" style="background:#fbbf24"></span>Method</span>
+            <span><span class="dot" style="background:#f87171"></span>Uncertain / Dynamic</span>
+            <span>Solid = resolved | Dashed amber/red = uncertain / dynamic</span>
+            <span>Scroll to zoom • Drag to pan • Hover for labels • Double-click node to re-center</span>
+          </div>
+
+          <div id="nodeInspector" class="chunk-item" style="margin-top:10px;">
+            <div class="muted">Click any node to inspect details, blast radius, and recent commits. Double-click to re-center 1–2 hops around it.</div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    const keyEl = document.getElementById("apiKeyInput");
+    keyEl.value = sessionStorage.getItem("devgraph_api_key") || "";
+    keyEl.addEventListener("change", () => sessionStorage.setItem("devgraph_api_key", keyEl.value.trim()));
+
+    if (localStorage.getItem("devgraph_hide_onboarding") === "1") {
+      document.getElementById("onboardingCard").style.display = "none";
+    }
+
+    let currentGraphData = { nodes: [], edges: [], clusters: [], resolved_center: null };
+    let viewState = { tx: 0, ty: 0, scale: 1 };
+    let panDrag = null;
+    let selectedNodeId = null;
+
+    function authHeaders(extra = {}) {
+      const h = { ...extra };
+      const k = keyEl.value.trim();
+      if (k) h["X-API-Key"] = k;
+      return h;
+    }
+
+    function showAlert(msg, kind = "err") {
+      const el = document.getElementById("alertBanner");
+      el.className = `alert-banner show ${kind}`;
+      document.getElementById("alertText").textContent = msg;
+    }
+    function hideAlert() {
+      document.getElementById("alertBanner").className = "alert-banner";
+    }
+
+    function setLoading(btnId, loading, label) {
+      const btn = document.getElementById(btnId);
+      if (!btn) return;
+      if (!btn.dataset.origLabel) btn.dataset.origLabel = btn.textContent;
+      btn.disabled = loading;
+      btn.innerHTML = loading ? `<span class="spinner"></span> ${escapeHtml(label || "Working...")}` : escapeHtml(btn.dataset.origLabel);
+    }
+
+    async function apiFetch(url, options = {}) {
+      const res = await fetch(url, { ...options, headers: authHeaders(options.headers || {}) });
+      let data = null;
+      const text = await res.text();
+      try { data = text ? JSON.parse(text) : {}; } catch { data = { detail: text || `HTTP ${res.status}` }; }
+      if (!res.ok) {
+        let hint = data.detail || `Request failed (${res.status})`;
+        if (res.status === 401) hint += " — Enter a valid API key in the top bar.";
+        if (res.status === 403 && hint.includes("allowed_repo_roots")) hint += " (Configure DEVGRAPH_ALLOWED_REPO_ROOTS.)";
+        if (res.status === 429) hint += " — Rate limit reached; wait a moment and retry.";
+        throw new Error(hint);
+      }
+      return data;
+    }
+
+    function selectedRepo() {
+      return document.getElementById("repoSelect").value || "default";
+    }
+
+    function toggleOnboarding(forceShow) {
+      const card = document.getElementById("onboardingCard");
+      const show = forceShow === true ? true : card.style.display === "none";
+      card.style.display = show ? "block" : "none";
+      localStorage.setItem("devgraph_hide_onboarding", show ? "0" : "1");
+    }
+
+    async function toggleBenchmarks() {
+      const card = document.getElementById("benchmarkCard");
+      if (card.style.display === "block") { card.style.display = "none"; return; }
+      card.style.display = "block";
+      try {
+        const data = await apiFetch("/benchmarks/summary");
+        const hi = data.highlights || [];
+        document.getElementById("highlightsRow").innerHTML = hi.map(h =>
+          `<div class="step-box" style="flex:1; min-width:200px;"><strong>${escapeHtml(h.title)}</strong><span class="muted">${escapeHtml(h.detail)}</span></div>`
+        ).join("");
+        const comp = data.comparison && data.comparison.results;
+        if (comp && comp.length) {
+          document.getElementById("benchmarkTableWrap").innerHTML = `
+            <div class="muted" style="margin-bottom:4px;">Measured on real <code>devgraph/</code> repository (${comp[0].num_queries} queries with real Git commits):</div>
+            <table class="bench-table">
+              <thead><tr><th>System</th><th>Recall@5</th><th>MRR</th><th>Multi-Hop Blast</th><th>Git Attribution</th><th>Verified Citations</th><th>Abstention Acc</th></tr></thead>
+              <tbody>
+                ${comp.map(r => `
+                  <tr class="${r.system.startsWith("DevGraph") ? "highlight" : ""}">
+                    <td>${escapeHtml(r.system)}</td>
+                    <td>${r.recall_at_5.toFixed(3)}</td>
+                    <td>${r.mrr.toFixed(3)}</td>
+                    <td>${r.multihop_blast_recall.toFixed(3)}</td>
+                    <td>${r.git_attribution_recall.toFixed(3)}</td>
+                    <td>${r.citation_verification_rate.toFixed(3)}</td>
+                    <td>${r.abstention_accuracy.toFixed(3)}</td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>`;
+        } else {
+          document.getElementById("benchmarkTableWrap").textContent = "Run `python -m eval.benchmark_comparison` to populate measured comparison metrics.";
+        }
+      } catch (e) {
+        document.getElementById("benchmarkTableWrap").textContent = "Could not load benchmark summary: " + e.message;
+      }
+    }
+
+    async function loadRepos() {
+      const sel = document.getElementById("repoSelect");
+      const status = document.getElementById("repoStatus");
+      const wrap = document.getElementById("repoTableWrap");
+      setLoading("btnRefreshRepos", true, "Loading");
+      try {
+        const prev = sel.value;
+        const data = await apiFetch("/repos");
+        const repos = data.repos || [];
+        if (repos.length) {
+          sel.innerHTML = repos.map(r => `<option value="${escapeHtml(r.repo_id)}">${escapeHtml(r.repo_id)} (${escapeHtml(r.name)})</option>`).join("");
+          if (repos.some(r => r.repo_id === prev)) sel.value = prev;
+        } else {
+          sel.innerHTML = '<option value="default">default</option>';
+        }
+        status.textContent = `${repos.length} registered repository(s).`;
+        if (!repos.length) {
+          wrap.innerHTML = '<div class="muted" style="margin-top:6px;">No repositories registered yet. Register a local path above to begin.</div>';
+          toggleOnboarding(true);
+        } else {
+          wrap.innerHTML = `
+            <table class="repo-table">
+              <thead><tr><th>Repo ID</th><th>Status</th><th>Path</th><th>Indexed Stats</th><th>Actions</th></tr></thead>
+              <tbody>
+                ${repos.map(r => {
+                  const st = r.stats || {};
+                  const statText = st.files_scanned !== undefined
+                    ? `${st.files_scanned} files, ${st.nodes_indexed ?? "-"} nodes, ${st.edges_indexed ?? "-"} edges, ${st.commits_indexed ?? 0} commits`
+                    : "Not ingested yet";
+                  const badgeCls = r.status === "indexed" ? "ok" : "warn";
+                  return `<tr>
+                    <td><b>${escapeHtml(r.repo_id)}</b></td>
+                    <td><span class="pill ${badgeCls}">${escapeHtml(r.status || "registered")}</span></td>
+                    <td class="muted">${escapeHtml(r.root_path)}</td>
+                    <td class="muted">${escapeHtml(statText)}</td>
+                    <td>
+                      <button class="secondary sm" onclick="selectRepo('${escapeJs(r.repo_id)}')">Use</button>
+                      <button class="sm" onclick="ingestRepo('${escapeJs(r.repo_id)}', false)">Ingest</button>
+                      <button class="secondary sm" onclick="ingestRepo('${escapeJs(r.repo_id)}', true)">Re-index</button>
+                      <button class="danger sm" onclick="deleteRepo('${escapeJs(r.repo_id)}')">Delete</button>
+                    </td>
+                  </tr>`;
+                }).join("")}
+              </tbody>
+            </table>`;
+        }
+        hideAlert();
+      } catch (e) {
+        status.textContent = "Failed to load repositories.";
+        showAlert(e.message, "err");
+      } finally {
+        setLoading("btnRefreshRepos", false);
+      }
+    }
+
+    function selectRepo(rid) {
+      document.getElementById("repoSelect").value = rid;
+      onRepoChanged();
+    }
+
+    function onRepoChanged() {
+      document.getElementById("graphCenter").value = "";
+      loadGraph("");
+    }
+
+    async function registerRepo() {
+      const repo_id = document.getElementById("regId").value.trim();
+      const repo_path = document.getElementById("regPath").value.trim();
+      const name = document.getElementById("regName").value.trim() || null;
+      if (!repo_id || !repo_path) {
+        showAlert("Please provide both repo_id and a local repo_path.", "warn");
+        return;
+      }
+      setLoading("btnRegister", true, "Registering");
+      try {
+        const body = await apiFetch("/repos", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ repo_id, repo_path, name }),
+        });
+        showAlert(`Registered '${body.repo_id}' at ${body.root_path}. Click Ingest to index it.`, "ok");
+        await loadRepos();
+        document.getElementById("repoSelect").value = body.repo_id;
+      } catch (e) {
+        showAlert(e.message, "err");
+      } finally {
+        setLoading("btnRegister", false);
+      }
+    }
+
+    async function importGithubRepo() {
+      const repo_id = document.getElementById("ghId").value.trim();
+      const github_url = document.getElementById("ghUrl").value.trim();
+      const branch = document.getElementById("ghBranch").value.trim() || null;
+      if (!repo_id || !github_url) {
+        showAlert("Please provide both repo_id and a public HTTPS GitHub URL.", "warn");
+        return;
+      }
+      setLoading("btnImportGh", true, "Cloning");
+      try {
+        const body = await apiFetch("/repos/github", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ repo_id, github_url, branch }),
+        });
+        showAlert(`Cloned '${body.repo_id}' into ${body.root_path}. Click Ingest to index it.`, "ok");
+        await loadRepos();
+        document.getElementById("repoSelect").value = body.repo_id;
+      } catch (e) {
+        showAlert(e.message, "err");
+      } finally {
+        setLoading("btnImportGh", false);
+      }
+    }
+
+    async function ingestSelected(forceReindex = false) {
+      await ingestRepo(selectedRepo(), forceReindex);
+    }
+
+    async function ingestRepo(repo_id, force_reindex = false) {
+      const status = document.getElementById("repoStatus");
+      status.textContent = `Ingesting '${repo_id}'...`;
+      setLoading("btnIngestTop", true, "Ingesting");
+      try {
+        const body = await apiFetch("/ingest", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ repo_id, force_reindex }),
+        });
+        const msg = `Ingested '${repo_id}': ${body.files_scanned} files, ${body.nodes_indexed} nodes upserted, ${body.edges_indexed} edges, ${body.commits_indexed} commits (${body.duration_ms} ms)`;
+        status.textContent = msg;
+        showAlert(msg, "ok");
+        await loadRepos();
+        document.getElementById("repoSelect").value = repo_id;
+        await loadGraph("");
+      } catch (e) {
+        status.textContent = "Ingest failed.";
+        showAlert(e.message, "err");
+      } finally {
+        setLoading("btnIngestTop", false);
+      }
+    }
+
+    async function deleteRepo(repo_id) {
+      if (!confirm(`Delete indexed data for repository '${repo_id}'?`)) return;
+      try {
+        await apiFetch(`/repos/${encodeURIComponent(repo_id)}`, { method: "DELETE" });
+        showAlert(`Deleted repository '${repo_id}'.`, "ok");
+        await loadRepos();
+        await loadGraph("");
+      } catch (e) {
+        showAlert(e.message, "err");
+      }
+    }
+
+    /* Saved Queries (localStorage) */
+    function getSavedQueries() {
+      try { return JSON.parse(localStorage.getItem("devgraph_saved_queries") || "[]"); } catch { return []; }
+    }
+    function renderSavedQueries() {
+      const items = getSavedQueries();
+      const wrap = document.getElementById("savedQueriesWrap");
+      if (!items.length) { wrap.innerHTML = ""; return; }
+      wrap.innerHTML = `<span class="muted">Saved:</span> ` + items.map((q, idx) => `
+        <span class="pill accent" style="cursor:pointer;" onclick="loadSavedQuery(${idx})">
+          ${escapeHtml(q.label)}
+          <span onclick="event.stopPropagation(); deleteSavedQuery(${idx})" style="margin-left:5px;color:var(--err);font-weight:700;" title="Remove">×</span>
+        </span>
+      `).join("");
+    }
+    function saveCurrentQuery() {
+      const query = document.getElementById("queryInput").value.trim();
+      if (!query) { showAlert("Enter a query before saving.", "warn"); return; }
+      const label = prompt("Name for this saved query:", query.slice(0, 36)) || query.slice(0, 36);
+      const items = getSavedQueries();
+      items.unshift({ label: label.trim(), query, filters: buildFilters() });
+      localStorage.setItem("devgraph_saved_queries", JSON.stringify(items.slice(0, 12)));
+      renderSavedQueries();
+      showAlert(`Saved query "${label.trim()}".`, "ok");
+    }
+    function loadSavedQuery(idx) {
+      const item = getSavedQueries()[idx];
+      if (!item) return;
+      document.getElementById("queryInput").value = item.query;
+      const f = item.filters || {};
+      document.getElementById("filterLang").value = (f.languages && f.languages[0]) || "";
+      document.getElementById("filterType").value = (f.node_types && f.node_types[0]) || "";
+      document.getElementById("filterPrefix").value = f.file_prefix || "";
+      runQuery();
+    }
+    function deleteSavedQuery(idx) {
+      const items = getSavedQueries();
+      items.splice(idx, 1);
+      localStorage.setItem("devgraph_saved_queries", JSON.stringify(items));
+      renderSavedQueries();
+    }
+    function applySampleQuery(q) {
+      document.getElementById("queryInput").value = q;
+      runQuery();
+    }
+
+    function buildFilters() {
+      const lang = document.getElementById("filterLang").value;
+      const ntype = document.getElementById("filterType").value;
+      const prefix = document.getElementById("filterPrefix").value.trim();
+      return {
+        languages: lang ? [lang] : null,
+        node_types: ntype ? [ntype] : null,
+        file_prefix: prefix || null,
+      };
+    }
+
+    async function runQuery() {
+      const query = document.getElementById("queryInput").value.trim();
+      if (!query) { showAlert("Please enter a query.", "warn"); return; }
+      const repo_id = selectedRepo();
+      const filters = buildFilters();
+      const useStream = document.getElementById("streamToggle").checked;
+      const answerBox = document.getElementById("answerBox");
+      const stageBadges = document.getElementById("stageBadges");
+      const confBar = document.getElementById("confidenceBar");
+
+      hideAlert();
+      setLoading("btnAsk", true, "Retrieving");
+      answerBox.textContent = "Running hybrid retrieval, graph traversal, and citation verification...";
+      stageBadges.innerHTML = "";
+      confBar.innerHTML = "";
+
+      try {
+        if (!useStream) {
+          const data = await apiFetch("/query", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ query, repo_id, filters }),
+          });
+          renderFinalResponse(data);
+          return;
+        }
+
+        answerBox.textContent = "";
+        const res = await fetch("/query/stream", {
+          method: "POST",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ query, repo_id, filters }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.detail || `Stream error (${res.status})`);
+        }
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buf = "";
+        let evName = "message";
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          const lines = buf.split("\n");
+          buf = lines.pop() || "";
+          for (const raw of lines) {
+            const line = raw.trimEnd();
+            if (line.startsWith("event:")) {
+              evName = line.slice(6).trim();
+            } else if (line.startsWith("data:")) {
+              const payload = JSON.parse(line.slice(5).trim());
+              if (evName === "stage") {
+                stageBadges.innerHTML = `<span class="pill">${escapeHtml(payload.category)}</span><span class="pill ok">trace: ${escapeHtml((payload.trace_id || "").slice(0, 8))}</span>`;
+              } else if (evName === "retrieval") {
+                renderChunks(payload.chunks || []);
+                renderConfidence(payload.graph_confidence, payload.stage_latencies_ms, undefined, payload.unresolved_links);
+              } else if (evName === "token") {
+                answerBox.textContent += payload.token || "";
+              } else if (evName === "done") {
+                renderFinalResponse(payload);
+              }
+            }
+          }
+        }
+      } catch (e) {
+        answerBox.textContent = "Query failed: " + e.message;
+        showAlert(e.message, "err");
+      } finally {
+        setLoading("btnAsk", false);
+      }
+    }
+
+    function renderConfidence(gc, latencies, allVerified, unresolvedLinks) {
+      const confBar = document.getElementById("confidenceBar");
+      const counts = (gc && gc.counts) || {};
+      const latStr = latencies ? Object.entries(latencies).map(([k, v]) => `${k}: ${v}ms`).join(" | ") : "";
+      const unresNote = (unresolvedLinks && unresolvedLinks.length)
+        ? `<div class="muted" style="margin-top:4px; color:var(--warn);">Uncertain / dynamic calls: ${unresolvedLinks.slice(0, 4).map(u => `<code>${escapeHtml(u.raw_call || "")}</code> (${escapeHtml(u.uncertainty_label || u.reason || "uncertain")})`).join(", ")}</div>`
+        : "";
+      confBar.innerHTML = `
+        <span class="pill ok">Resolved edges: ${counts.resolved || 0}</span>
+        <span class="pill warn">Ambiguous (uncertain): ${counts.ambiguous || 0}</span>
+        <span class="pill ${counts.unresolved ? "err" : ""}">Dynamic/unresolved (uncertain): ${counts.unresolved || 0}</span>
+        ${allVerified !== undefined ? `<span class="pill ${allVerified ? "ok" : "err"}">Citations verified: ${allVerified}</span>` : ""}
+        ${unresNote}
+        ${latStr ? `<div class="muted" style="margin-top:4px;">${escapeHtml(latStr)}</div>` : ""}
+      `;
+    }
+
+    function renderChunks(chunks) {
+      const el = document.getElementById("chunksList");
+      if (!chunks.length) { el.innerHTML = '<div class="muted">No matching symbols retrieved.</div>'; return; }
+      el.innerHTML = chunks.map(c => {
+        const bd = c.score_breakdown || {};
+        const bdParts = Object.entries(bd)
+          .filter(([k, v]) => k !== "rerank_total" && v !== 0)
+          .map(([k, v]) => `${k}: ${v > 0 ? "+" : ""}${v}`);
+        const statusCls = c.resolution_status === "resolved" ? "ok" : "warn";
+        const statusText = c.resolution_status === "resolved"
+          ? `resolved (${c.confidence})`
+          : `uncertain: ${c.resolution_status} (${c.confidence})`;
+        return `
+          <div class="chunk-item">
+            <div class="chunk-head">
+              <span>
+                <a href="#" onclick="event.preventDefault(); focusSymbolFromChunk('${escapeJs(c.symbol_name)}')" style="color:var(--accent); text-decoration:none;">
+                  ${escapeHtml(c.qualified_name || c.symbol_name)}
+                </a>
+                <span class="muted">(${escapeHtml(c.file_path)}:${c.start_line}-${c.end_line})</span>
+              </span>
+              <span>
+                <span class="pill">${escapeHtml(c.language)}</span>
+                <span class="pill ${statusCls}">${escapeHtml(statusText)}</span>
+              </span>
+            </div>
+            <div style="margin-top:5px;">
+              ${(c.why_matched || []).map(w => `<span class="pill ok">${escapeHtml(w)}</span>`).join("")}
+            </div>
+            ${bdParts.length ? `<div class="breakdown-bar"><b>Score signals:</b> ${bdParts.map(p => `<span>${escapeHtml(p)}</span>`).join(" • ")}</div>` : ""}
+            <pre class="code">${escapeHtml((c.code_text || "").slice(0, 650))}</pre>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderFinalResponse(data) {
+      document.getElementById("answerBox").textContent = data.answer || "";
+      document.getElementById("stageBadges").innerHTML = `
+        <span class="pill">${escapeHtml(data.category)}</span>
+        <span class="pill ${data.abstained ? "warn" : "ok"}">${data.abstained ? "Abstained (no hallucination)" : "Grounded"}</span>
+        <span class="pill">${data.latency_ms} ms</span>
+      `;
+      renderConfidence(data.graph_confidence, data.stage_latencies_ms, data.all_citations_verified, data.unresolved_links);
+      renderChunks(data.retrieved_chunks || []);
+      if (data.retrieved_chunks && data.retrieved_chunks.length && !document.getElementById("graphCenter").value.trim()) {
+        const top = data.retrieved_chunks.find(c => c.node_type !== "commit") || data.retrieved_chunks[0];
+        if (top && top.symbol_name) loadGraph(top.symbol_name);
+      }
+    }
+
+    function focusSymbolFromChunk(sym) {
+      document.getElementById("graphCenter").value = sym;
+      loadGraph(sym);
+    }
+
+    /* Graph Visualization with Zoom/Pan, Clustering, Hover Labels, and 1-2 Hop Focus */
+    function toggleExpandGraph() {
+      const grid = document.getElementById("mainGrid");
+      const btn = document.getElementById("btnExpandGraph");
+      const expanded = grid.classList.toggle("graph-expanded");
+      btn.textContent = expanded ? "Collapse" : "Expand";
+    }
+
+    async function loadGraph(centerOverride) {
+      const repo_id = selectedRepo();
+      const center = centerOverride !== undefined ? centerOverride : document.getElementById("graphCenter").value.trim();
+      const hops = document.getElementById("graphHops").value || "2";
+      const url = `/graph/visualize?repo_id=${encodeURIComponent(repo_id)}&hops=${encodeURIComponent(hops)}&max_nodes=50${center ? "&center=" + encodeURIComponent(center) : ""}`;
+      setLoading("btnVisualize", true, "Loading");
+      try {
+        const data = await apiFetch(url);
+        currentGraphData = data;
+        // Populate symbol picker datalist
+        const dl = document.getElementById("symbolOptions");
+        dl.innerHTML = (data.available_symbols || []).map(s => `<option value="${escapeHtml(s.label)}">${escapeHtml(s.file_path)}</option>`).join("");
+        const rc = data.resolved_center;
+        document.getElementById("graphCenterBadge").textContent = rc
+          ? `Center: ${rc.label} (${rc.file_path || "symbol"}) • ${data.hops}-hop • ${(data.nodes || []).length} nodes`
+          : `No indexed graph nodes yet`;
+        resetView(false);
+        renderCurrentGraph();
+      } catch (e) {
+        document.getElementById("graphCanvas").innerHTML = "";
+        document.getElementById("graphCenterBadge").textContent = "Graph unavailable: " + e.message;
+      } finally {
+        setLoading("btnVisualize", false);
+      }
+    }
+
+    function zoomBy(factor, cx = 480, cy = 320) {
+      const newScale = Math.min(4.0, Math.max(0.35, viewState.scale * factor));
+      const ratio = newScale / viewState.scale;
+      viewState.tx = cx - (cx - viewState.tx) * ratio;
+      viewState.ty = cy - (cy - viewState.ty) * ratio;
+      viewState.scale = newScale;
+      applyViewTransform();
+    }
+
+    function resetView(apply = true) {
+      viewState = { tx: 0, ty: 0, scale: 1 };
+      if (apply) applyViewTransform();
+    }
+
+    function applyViewTransform() {
+      const vp = document.getElementById("graphViewport");
+      if (vp) vp.setAttribute("transform", `translate(${viewState.tx.toFixed(1)}, ${viewState.ty.toFixed(1)}) scale(${viewState.scale.toFixed(3)})`);
+    }
+
+    function renderCurrentGraph() {
+      drawGraph(
+        document.getElementById("graphCanvas"),
+        currentGraphData.nodes || [],
+        currentGraphData.edges || [],
+      );
+    }
+
+    function drawGraph(svg, nodes, edges) {
+      const W = 960, H = 640;
+      svg.innerHTML = "";
+      if (!nodes.length) return;
+
+      const ns = "http://www.w3.org/2000/svg";
+      const clusterMode = document.getElementById("clusterToggle").checked;
+      const showAllLabels = document.getElementById("allLabelsToggle").checked;
+      const colorMap = {
+        module: "#38bdf8", class: "#a78bfa", function: "#34d399",
+        method: "#fbbf24", commit: "#f472b6", unresolved: "#f87171", external: "#64748b",
+      };
+      const clusterPalette = [
+        "rgba(56,189,248,0.08)", "rgba(167,139,250,0.08)", "rgba(52,211,153,0.08)",
+        "rgba(251,191,36,0.08)", "rgba(244,114,182,0.08)", "rgba(96,165,250,0.08)",
+      ];
+
+      // Cluster anchor positions around center
+      const clusters = Array.from(new Set(nodes.map(n => n.cluster || "root")));
+      const clusterAnchors = {};
+      clusters.forEach((cl, idx) => {
+        const ang = (2 * Math.PI * idx) / Math.max(1, clusters.length);
+        const rad = clusters.length > 1 ? 190 : 0;
+        clusterAnchors[cl] = { x: W / 2 + rad * Math.cos(ang), y: H / 2 + rad * Math.sin(ang), idx };
+      });
+
+      // Deterministic initial layout: center node in middle, hops in rings biased toward cluster anchor
+      const pos = {};
+      nodes.forEach((n, i) => {
+        if (n.is_center) {
+          pos[n.id] = { x: W / 2, y: H / 2 };
+          return;
+        }
+        const anchor = clusterAnchors[n.cluster || "root"] || { x: W / 2, y: H / 2 };
+        const angle = (2 * Math.PI * i) / Math.max(1, nodes.length);
+        const baseX = clusterMode ? (W / 2 * 0.35 + anchor.x * 0.65) : W / 2;
+        const baseY = clusterMode ? (H / 2 * 0.35 + anchor.y * 0.65) : H / 2;
+        const r = n.hop === 1 ? 120 : 215;
+        pos[n.id] = { x: baseX + r * 0.55 * Math.cos(angle), y: baseY + r * 0.55 * Math.sin(angle) };
+      });
+
+      // Force-directed relaxation with node repulsion + edge spring + cluster cohesion
+      const kRepel = 2600;
+      for (let step = 0; step < 55; step++) {
+        for (let i = 0; i < nodes.length; i++) {
+          const a = nodes[i];
+          const pa = pos[a.id];
+          for (let j = i + 1; j < nodes.length; j++) {
+            const b = nodes[j];
+            const pb = pos[b.id];
+            let dx = pb.x - pa.x, dy = pb.y - pa.y;
+            let dist2 = dx * dx + dy * dy + 1;
+            let dist = Math.sqrt(dist2);
+            let f = kRepel / dist2;
+            let fx = (dx / dist) * f, fy = (dy / dist) * f;
+            if (!a.is_center) { pa.x -= fx; pa.y -= fy; }
+            if (!b.is_center) { pb.x += fx; pb.y += fy; }
+          }
+        }
+        for (const e of edges) {
+          const pa = pos[e.source], pb = pos[e.target];
+          if (!pa || !pb) continue;
+          const dx = pb.x - pa.x, dy = pb.y - pa.y;
+          const pull = 0.055;
+          if (!nodes.find(n => n.id === e.source)?.is_center) { pa.x += dx * pull; pa.y += dy * pull; }
+          if (!nodes.find(n => n.id === e.target)?.is_center) { pb.x -= dx * pull; pb.y -= dy * pull; }
+        }
+        for (const n of nodes) {
+          if (n.is_center) { pos[n.id].x = W / 2; pos[n.id].y = H / 2; continue; }
+          const p = pos[n.id];
+          if (clusterMode) {
+            const anch = clusterAnchors[n.cluster || "root"];
+            if (anch) {
+              p.x += (anch.x - p.x) * 0.04;
+              p.y += (anch.y - p.y) * 0.04;
+            }
+          }
+          p.x = Math.max(48, Math.min(W - 48, p.x));
+          p.y = Math.max(48, Math.min(H - 48, p.y));
+        }
+      }
+
+      // Build adjacency for hover highlighting
+      const adj = {};
+      edges.forEach(e => {
+        (adj[e.source] = adj[e.source] || new Set()).add(e.target);
+        (adj[e.target] = adj[e.target] || new Set()).add(e.source);
+      });
+
+      const viewport = document.createElementNS(ns, "g");
+      viewport.setAttribute("id", "graphViewport");
+      svg.appendChild(viewport);
+      applyViewTransform();
+
+      // Arrow marker defs
+      const defs = document.createElementNS(ns, "defs");
+      defs.innerHTML = `
+        <marker id="arrowResolved" viewBox="0 0 10 10" refX="17" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
+        </marker>
+        <marker id="arrowUncertain" viewBox="0 0 10 10" refX="17" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24"/>
+        </marker>
+      `;
+      svg.insertBefore(defs, viewport);
+
+      // Cluster bounding boxes
+      if (clusterMode) {
+        const byCluster = {};
+        nodes.forEach(n => {
+          const cl = n.cluster || "root";
+          (byCluster[cl] = byCluster[cl] || []).push(pos[n.id]);
+        });
+        Object.entries(byCluster).forEach(([cl, pts], idx) => {
+          if (pts.length < 2) return;
+          const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+          const minX = Math.min(...xs) - 34, maxX = Math.max(...xs) + 34;
+          const minY = Math.min(...ys) - 28, maxY = Math.max(...ys) + 28;
+          const rect = document.createElementNS(ns, "rect");
+          rect.setAttribute("x", minX); rect.setAttribute("y", minY);
+          rect.setAttribute("width", maxX - minX); rect.setAttribute("height", maxY - minY);
+          rect.setAttribute("rx", "14");
+          rect.setAttribute("fill", clusterPalette[idx % clusterPalette.length]);
+          rect.setAttribute("stroke", "rgba(148,163,184,0.24)");
+          rect.setAttribute("stroke-dasharray", "3,3");
+          viewport.appendChild(rect);
+
+          const cLabel = document.createElementNS(ns, "text");
+          cLabel.setAttribute("x", minX + 10); cLabel.setAttribute("y", minY + 14);
+          cLabel.setAttribute("fill", "#94a3b8"); cLabel.setAttribute("font-size", "10");
+          cLabel.setAttribute("font-weight", "600");
+          cLabel.textContent = cl;
+          viewport.appendChild(cLabel);
+        });
+      }
+
+      const tooltip = document.getElementById("graphTooltip");
+      const wrap = document.getElementById("graphWrap");
+
+      function showTooltip(evt, html) {
+        const rect = wrap.getBoundingClientRect();
+        tooltip.innerHTML = html;
+        tooltip.style.display = "block";
+        tooltip.style.left = Math.min(rect.width - 290, Math.max(8, evt.clientX - rect.left + 14)) + "px";
+        tooltip.style.top = Math.min(rect.height - 120, Math.max(8, evt.clientY - rect.top + 14)) + "px";
+      }
+      function hideTooltip() { tooltip.style.display = "none"; }
+
+      const edgeEls = [];
+      for (const e of edges) {
+        const a = pos[e.source], b = pos[e.target];
+        if (!a || !b) continue;
+        const line = document.createElementNS(ns, "line");
+        line.setAttribute("x1", a.x); line.setAttribute("y1", a.y);
+        line.setAttribute("x2", b.x); line.setAttribute("y2", b.y);
+        const isUncertain = Boolean(e.uncertain || e.confidence === "ambiguous" || e.confidence === "unresolved");
+        const stroke = e.confidence === "unresolved" ? "#f87171" : (isUncertain ? "#fbbf24" : "#475569");
+        line.setAttribute("stroke", stroke);
+        line.setAttribute("stroke-width", isUncertain ? "1.8" : "1.3");
+        line.setAttribute("stroke-opacity", "0.78");
+        line.setAttribute("marker-end", isUncertain ? "url(#arrowUncertain)" : "url(#arrowResolved)");
+        if (isUncertain) line.setAttribute("stroke-dasharray", "5,4");
+        line.style.cursor = "pointer";
+        line.addEventListener("mousemove", (evt) => {
+          const et = (e.edge_types || []).join(", ");
+          const ul = e.uncertainty_label ? `<div style="color:#fbbf24;margin-top:3px;">${escapeHtml(e.uncertainty_label)}</div>` : "";
+          const rc = e.raw_call ? `<div class="muted">Call: <code>${escapeHtml(e.raw_call)}</code></div>` : "";
+          showTooltip(evt, `<b>${escapeHtml(et)}</b> (${escapeHtml(e.confidence)})${rc}${ul}`);
+        });
+        line.addEventListener("mouseleave", hideTooltip);
+        viewport.appendChild(line);
+        edgeEls.push({ el: line, e });
+      }
+
+      const nodeEls = [];
+      const alwaysLabelCount = nodes.length <= 14;
+      for (const n of nodes) {
+        const p = pos[n.id];
+        const g = document.createElementNS(ns, "g");
+        g.style.cursor = "pointer";
+        const r = n.is_center ? 16 : Math.min(14, 6 + Math.sqrt(n.degree || 1) * 1.5);
+        const fill = colorMap[n.node_type] || "#94a3b8";
+
+        const c = document.createElementNS(ns, "circle");
+        c.setAttribute("cx", p.x); c.setAttribute("cy", p.y);
+        c.setAttribute("r", r);
+        c.setAttribute("fill", fill);
+        c.setAttribute("stroke", n.is_center ? "#ffffff" : (n.id === selectedNodeId ? "#38bdf8" : "#0b1120"));
+        c.setAttribute("stroke-width", n.is_center ? "2.6" : "1.5");
+
+        const txt = document.createElementNS(ns, "text");
+        txt.setAttribute("x", p.x + r + 5); txt.setAttribute("y", p.y + 4);
+        txt.setAttribute("fill", "#e2e8f0");
+        txt.setAttribute("font-size", n.is_center ? "12" : "10.5");
+        txt.setAttribute("font-weight", n.is_center ? "700" : "500");
+        txt.textContent = (n.label || "").slice(0, 26);
+        const defaultVisible = showAllLabels || alwaysLabelCount || n.is_center || n.hop <= 1;
+        txt.style.display = defaultVisible ? "block" : "none";
+        txt.style.pointerEvents = "none";
+
+        g.addEventListener("mouseenter", (evt) => {
+          const nb = adj[n.id] || new Set();
+          nodeEls.forEach(({ g: ng, n: nn, txt: nt, defaultVisible: dv }) => {
+            const connected = nn.id === n.id || nb.has(nn.id);
+            ng.style.opacity = connected ? "1" : "0.22";
+            nt.style.display = (connected || dv) ? "block" : "none";
+          });
+          edgeEls.forEach(({ el: line, e }) => {
+            const incident = e.source === n.id || e.target === n.id;
+            line.setAttribute("stroke-opacity", incident ? "0.98" : "0.12");
+          });
+          showTooltip(evt, `
+            <div><b>${escapeHtml(n.qualified_name || n.label)}</b></div>
+            <div class="muted">${escapeHtml(n.node_type.toUpperCase())} • hop ${n.hop} • degree ${n.degree}</div>
+            ${n.file_path ? `<div class="muted">${escapeHtml(n.file_path)}:${n.start_line}-${n.end_line}</div>` : ""}
+            <div class="muted">Cluster: ${escapeHtml(n.cluster || "root")}</div>
+            ${n.uncertain_calls ? `<div style="color:#fbbf24;margin-top:2px;">⚠ ${n.uncertain_calls} uncertain/dynamic outgoing call(s)</div>` : ""}
+            <div class="muted" style="margin-top:3px;">Click to inspect • Double-click to re-center</div>
+          `);
+        });
+
+        g.addEventListener("mousemove", (evt) => showTooltip(evt, tooltip.innerHTML));
+        g.addEventListener("mouseleave", () => {
+          nodeEls.forEach(({ g: ng, txt: nt, defaultVisible: dv }) => {
+            ng.style.opacity = "1";
+            nt.style.display = dv ? "block" : "none";
+          });
+          edgeEls.forEach(({ el: line }) => line.setAttribute("stroke-opacity", "0.78"));
+          hideTooltip();
+        });
+
+        g.addEventListener("click", () => inspectNode(n));
+        g.addEventListener("dblclick", () => {
+          document.getElementById("graphCenter").value = n.label;
+          loadGraph(n.label);
+        });
+
+        g.appendChild(c);
+        g.appendChild(txt);
+        viewport.appendChild(g);
+        nodeEls.push({ g, n, txt, defaultVisible });
+      }
+    }
+
+    async function inspectNode(n) {
+      selectedNodeId = n.id;
+      const box = document.getElementById("nodeInspector");
+      box.innerHTML = `
+        <div class="chunk-head">
+          <span>${escapeHtml(n.qualified_name || n.label)} <span class="muted">(${escapeHtml(n.file_path || "virtual")}:${n.start_line}-${n.end_line})</span></span>
+          <button class="sm" onclick="document.getElementById('graphCenter').value='${escapeJs(n.label)}'; loadGraph('${escapeJs(n.label)}')">Center 1–2 Hops Here</button>
+        </div>
+        <div class="muted" style="margin-top:4px;">Type: ${escapeHtml(n.node_type)} | Cluster: ${escapeHtml(n.cluster || "root")} | Degree: ${n.degree}</div>
+        <div id="nodeBlastDetail" class="muted" style="margin-top:6px;">Loading blast radius &amp; commit history...</div>
+      `;
+      if (n.node_type === "unresolved" || n.node_type === "external") {
+        document.getElementById("nodeBlastDetail").textContent = "Uncertain / dynamic placeholder node (not statically guaranteed).";
+        return;
+      }
+      try {
+        const repo_id = selectedRepo();
+        const [br, cm] = await Promise.all([
+          apiFetch(`/graph/blast-radius/${encodeURIComponent(n.id)}?repo_id=${encodeURIComponent(repo_id)}&hops=2`).catch(() => null),
+          apiFetch(`/symbols/${encodeURIComponent(n.id)}/commits?repo_id=${encodeURIComponent(repo_id)}&limit=3`).catch(() => ({ commits: [] })),
+        ]);
+        const detailEl = document.getElementById("nodeBlastDetail");
+        if (!detailEl) return;
+        const parts = [];
+        if (br && br.found) {
+          const ups = (br.upstream_callers || []).slice(0, 6).map(u => `${u.symbol_name}${u.confidence !== "resolved" ? " [uncertain]" : ""}`).join(", ") || "none";
+          const downs = (br.downstream_callees || []).slice(0, 6).map(d => `${d.symbol_name}${d.confidence !== "resolved" ? " [uncertain]" : ""}`).join(", ") || "none";
+          parts.push(`<div><b>Blast Radius (${br.total_impacted} upstream):</b> Callers: ${escapeHtml(ups)} | Callees: ${escapeHtml(downs)}</div>`);
+          if ((br.unresolved_links || []).length) {
+            parts.push(`<div style="color:var(--warn);"><b>Uncertain / Dynamic Calls:</b> ${br.unresolved_links.slice(0, 4).map(u => escapeHtml(u.raw_call)).join(", ")}</div>`);
+          }
+        }
+        const commits = (cm && cm.commits) || [];
+        if (commits.length) {
+          parts.push(`<div><b>Recent Commits:</b> ${commits.map(c => `<code>${escapeHtml(c.short_hash)}</code> ${escapeHtml((c.message || "").slice(0, 50))}`).join(" • ")}</div>`);
+        }
+        detailEl.innerHTML = parts.join("") || "No incoming/outgoing dependencies recorded.";
+      } catch {}
+    }
+
+    // Pan & Zoom event wiring on SVG
+    const svgEl = document.getElementById("graphCanvas");
+    svgEl.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const rect = svgEl.getBoundingClientRect();
+      const sx = ((e.clientX - rect.left) / rect.width) * 960;
+      const sy = ((e.clientY - rect.top) / rect.height) * 640;
+      zoomBy(e.deltaY < 0 ? 1.15 : 0.87, sx, sy);
+    }, { passive: false });
+    svgEl.addEventListener("mousedown", (e) => {
+      if (e.target === svgEl) {
+        panDrag = { x: e.clientX, y: e.clientY, tx: viewState.tx, ty: viewState.ty };
+      }
+    });
+    window.addEventListener("mousemove", (e) => {
+      if (!panDrag) return;
+      const rect = svgEl.getBoundingClientRect();
+      const dx = ((e.clientX - panDrag.x) / rect.width) * 960;
+      const dy = ((e.clientY - panDrag.y) / rect.height) * 640;
+      viewState.tx = panDrag.tx + dx;
+      viewState.ty = panDrag.ty + dy;
+      applyViewTransform();
+    });
+    window.addEventListener("mouseup", () => { panDrag = null; });
+
+    function escapeHtml(s) {
+      return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+    function escapeJs(s) {
+      return String(s).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+    }
+
+    renderSavedQueries();
+    loadRepos().then(() => loadGraph(""));
+  </script>
+</body>
+</html>

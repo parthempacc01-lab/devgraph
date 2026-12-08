@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.devgraph_data/
+.env
+secrets/*.txt
+!secrets/*.example
+*.db
+*.db-wal
+*.db-shm
+.devgraph-server.*.log
+dist/
+build/
+*.egg-info/

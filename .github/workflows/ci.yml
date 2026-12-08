@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  lint-type-security-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies and quality tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install ruff mypy bandit pip-audit
+
+      - name: Lint (ruff)
+        run: ruff check devgraph eval tests
+
+      - name: Type check (mypy)
+        run: mypy devgraph
+
+      - name: Static security scan (bandit)
+        run: bandit -r devgraph -c pyproject.toml
+
+      - name: Dependency vulnerability audit (pip-audit)
+        run: pip-audit -r requirements.txt --strict
+
+      - name: Run unit & integration tests
+        run: pytest -v
+
+      - name: Run evaluation regression check
+        run: python -m eval.run_ablation --output /tmp/ablation_results.json
