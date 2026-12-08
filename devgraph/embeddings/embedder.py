@@ -77,7 +77,7 @@ class BgeSmallEmbedder:
     """BAAI/bge-small-en-v1.5 local sentence-transformers embedder (384-dim)."""
 
     def __init__(self, model_name: str = "BAAI/bge-small-en-v1.5", dim: int = 384) -> None:
-        from sentence_transformers import SentenceTransformer  # type: ignore
+        from sentence_transformers import SentenceTransformer
 
         self.dim = dim
         self.model = SentenceTransformer(model_name)

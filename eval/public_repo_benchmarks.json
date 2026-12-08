@@ -1,0 +1,68 @@
+{
+  "results": [
+    {
+      "repo_id": "itsdangerous",
+      "url": "https://github.com/pallets/itsdangerous.git",
+      "clone_ms": 2435.62,
+      "indexing_ms": 8502.62,
+      "files_scanned": 15,
+      "nodes_indexed": 184,
+      "edges_indexed": 540,
+      "commits_indexed": 25,
+      "recall_at_5": 0.875,
+      "mrr": 0.875,
+      "citation_verification_rate": 1.0,
+      "p50_latency_ms": 50.55,
+      "p95_latency_ms": 71.64,
+      "git_aware_example": {
+        "query": "What recent commits touched Serializer or Signer?",
+        "answer_preview": "**Direct Answer**: `src.itsdangerous.serializer.Serializer.__init__` is defined in [src/itsdangerous/serializer.py:190-234].\n\n**Evidence & Citations**:\n- **`__init__`** [src/itsdangerous/serializer.py:190-234]: `def __init__(`\n- **Commit `c294b2f`** [commit:c294b2f]: fix pyright findings\n- **Commit `4bb03cd`** [commit:4bb03cd]: remove previously deprecated code\n- **Commit `31f46a3`** [commit:31f46a3]: remove previously deprecated code (#406)\n- **",
+        "all_citations_verified": true,
+        "latency_ms": 50.55
+      }
+    },
+    {
+      "repo_id": "httpx",
+      "url": "https://github.com/encode/httpx.git",
+      "clone_ms": 7948.08,
+      "indexing_ms": 4542.47,
+      "files_scanned": 60,
+      "nodes_indexed": 1301,
+      "edges_indexed": 4174,
+      "commits_indexed": 0,
+      "recall_at_5": 0.875,
+      "mrr": 1.0,
+      "citation_verification_rate": 1.0,
+      "p50_latency_ms": 36.3,
+      "p95_latency_ms": 38.82,
+      "git_aware_example": {
+        "query": "What recent commits modified httpx client or transport?",
+        "answer_preview": "**Direct Answer**: `httpx._client.AsyncClient._transport_for_url` is defined in [httpx/_client.py:1474-1483] \u2014 Returns the transport instance that should be used for a given URL..\n\n**Evidence & Citations**:\n- **`_transport_for_url`** [httpx/_client.py:1474-1483]: `def _transport_for_url(self, url: URL) -> AsyncBaseTransport:`\n- **`_transport_for_url`** [httpx/_client.py:760-769]: `def _transport_for_url(self, url: URL) -> BaseTransport:`\n- **`tes",
+        "all_citations_verified": true,
+        "latency_ms": 36.3
+      }
+    },
+    {
+      "repo_id": "click",
+      "url": "https://github.com/pallets/click.git",
+      "clone_ms": 2585.34,
+      "indexing_ms": 6356.73,
+      "files_scanned": 91,
+      "nodes_indexed": 2209,
+      "edges_indexed": 7901,
+      "commits_indexed": 25,
+      "recall_at_5": 0.75,
+      "mrr": 0.75,
+      "citation_verification_rate": 1.0,
+      "p50_latency_ms": 60.1,
+      "p95_latency_ms": 74.95,
+      "git_aware_example": {
+        "query": "What recent commits touched Command or Option?",
+        "answer_preview": "**Direct Answer**: Commit `a46a95c` (Help pages no longer break a line within a hyphenated word (#3902)) is the primary match [commit:a46a95c].\n\n**Evidence & Citations**:\n- **Commit `a46a95c`** [commit:a46a95c]: Help pages no longer break a line within a hyphenated word (#3902)\n- **Commit `7996a89`** [commit:7996a89]: Help pages no longer break a line within a hyphenated word\n- **Commit `dd149eb`** [commit:dd149eb]: Merge stable into main (#3910)",
+        "all_citations_verified": true,
+        "latency_ms": 46.21
+      }
+    }
+  ],
+  "markdown_table": "| Repository | Files | Nodes | Edges | Commits | Index (ms) | Recall@5 | MRR | p95 (ms) |\n| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n| itsdangerous | 15 | 184 | 540 | 25 | 8502.6 | 0.875 | 0.875 | 71.6 |\n| httpx | 60 | 1301 | 4174 | 0 | 4542.5 | 0.875 | 1.000 | 38.8 |\n| click | 91 | 2209 | 7901 | 25 | 6356.7 | 0.750 | 0.750 | 75.0 |"
+}

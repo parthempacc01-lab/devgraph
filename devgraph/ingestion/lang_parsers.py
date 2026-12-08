@@ -124,15 +124,15 @@ def _extract_preceding_doc(lines: list[str], start_line: int) -> str | None:
             idx -= 1
         collected.reverse()
         cleaned = [
-            re.sub(r"^/\*\*?|\*/$|^\*\s?", "", l).strip()
-            for l in collected
+            re.sub(r"^/\*\*?|\*/$|^\*\s?", "", line).strip()
+            for line in collected
         ]
         doc = " ".join(c for c in cleaned if c)
         return doc or None
 
     while idx >= 0 and (lines[idx].strip().startswith("///") or lines[idx].strip().startswith("//")):
-        cleaned = re.sub(r"^///?\s?", "", lines[idx].strip())
-        collected.append(cleaned)
+        cleaned_line = re.sub(r"^///?\s?", "", lines[idx].strip())
+        collected.append(cleaned_line)
         idx -= 1
     if collected:
         collected.reverse()
@@ -303,7 +303,10 @@ class _BraceLanguageExtractor:
                 continue
             if style == "colon" and ":" in part:
                 left, right = part.split(":", 1)
-                vname = left.strip().lstrip("...").rstrip("?").split()[-1]
+                vname = left.strip()
+                if vname.startswith("..."):
+                    vname = vname[3:]
+                vname = vname.rstrip("?").split()[-1]
                 tname = right.strip().split("<")[0].split("[")[0].split("|")[0].strip()
                 if vname and tname and vname not in ("self", "this"):
                     out[vname] = tname

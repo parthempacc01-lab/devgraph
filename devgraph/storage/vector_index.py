@@ -165,12 +165,16 @@ class IVFFlatRepoIndex:
         append_rows: list[int] = []
         append_vecs: list[np.ndarray] = []
 
+        base_rows = len(self.vectors)
         for idx, (nid, ntype, lang, fpath) in enumerate(entries):
             vec = vecs[idx]
             if nid in self.id_to_row:
                 row = self.id_to_row[nid]
                 self.tombstones.discard(row)
-                self.vectors[row] = vec
+                if row < base_rows:
+                    self.vectors[row] = vec
+                else:
+                    append_vecs[row - base_rows] = vec
                 self.node_types[row] = ntype
                 self.languages[row] = lang
                 self.file_paths[row] = fpath
@@ -247,7 +251,7 @@ class IVFFlatRepoIndex:
         q_vec = q_vec / q_norm
 
         nt_set = set(node_types) if node_types else None
-        lang_set = {l.lower() for l in languages} if languages else None
+        lang_set = {language.lower() for language in languages} if languages else None
         has_filters = bool(nt_set or lang_set or file_prefix)
 
         cand_indices: list[int] = []

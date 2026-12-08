@@ -83,7 +83,9 @@ def _matches_filters(node: CodeNode, filters: SearchFilters | None) -> bool:
         return False
     if filters.node_types and node.node_type.value not in filters.node_types:
         return False
-    if filters.languages and node.language.lower() not in {l.lower() for l in filters.languages}:
+    if filters.languages and node.language.lower() not in {
+        language.lower() for language in filters.languages
+    }:
         return False
     if filters.file_prefix and not node.file_path.startswith(filters.file_prefix):
         return False
@@ -310,8 +312,8 @@ class HybridRetriever:
                 links = self.graph_store.get_node_links(chunk.node_id)
                 chunk.graph_links = links[:10]
                 if links:
-                    ambig = sum(1 for l in links if l.get("confidence") == "ambiguous")
-                    unres = sum(1 for l in links if l.get("confidence") == "unresolved")
+                    ambig = sum(1 for link in links if link.get("confidence") == "ambiguous")
+                    unres = sum(1 for link in links if link.get("confidence") == "unresolved")
                     if unres > 0 and ambig > 0:
                         chunk.resolution_status = "ambiguous_and_unresolved"
                     elif ambig > 0:
@@ -321,7 +323,7 @@ class HybridRetriever:
                     else:
                         chunk.resolution_status = "resolved"
                     chunk.confidence = round(
-                        sum(float(l.get("weight", 1.0)) for l in links) / len(links), 3
+                        sum(float(link.get("weight", 1.0)) for link in links) / len(links), 3
                     )
                 chunk.why_matched = _build_explanations(
                     chunk, channel_ranks, target_symbols, blast_radius=blast_radius

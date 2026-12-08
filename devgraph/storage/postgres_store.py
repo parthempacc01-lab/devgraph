@@ -20,8 +20,8 @@ class PostgresHybridStore(BaseHybridStore):
     """Recommended production PostgreSQL store using pgvector HNSW and tsvector/pg_trgm."""
 
     def __init__(self, dsn: str, hnsw_ef_search: int = 64) -> None:
-        import psycopg  # type: ignore
-        from pgvector.psycopg import register_vector  # type: ignore
+        import psycopg
+        from pgvector.psycopg import register_vector
 
         self._psycopg = psycopg
         self._register_vector = register_vector
@@ -375,7 +375,7 @@ class PostgresHybridStore(BaseHybridStore):
             params.append(node_types)
         if languages:
             sql += " AND lower(language) = ANY(%s)"
-            params.append([l.lower() for l in languages])
+            params.append([language.lower() for language in languages])
         if file_prefix:
             sql += " AND file_path LIKE %s"
             params.append(f"{file_prefix}%")
@@ -472,9 +472,11 @@ class PostgresHybridStore(BaseHybridStore):
             )
             nodes_by_language = {r[0]: r[1] for r in cur.fetchall()}
             cur.execute("SELECT COUNT(*) FROM file_hashes WHERE repo_id = %s", (repo_id,))
-            file_count = cur.fetchone()[0]
+            file_row = cur.fetchone()
+            file_count = file_row[0] if file_row else 0
             cur.execute("SELECT COUNT(*) FROM commits WHERE repo_id = %s", (repo_id,))
-            commit_count = cur.fetchone()[0]
+            commit_row = cur.fetchone()
+            commit_count = commit_row[0] if commit_row else 0
         return {
             "backend": "postgres",
             "vector_index": "pgvector_hnsw",

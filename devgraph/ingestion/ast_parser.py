@@ -889,7 +889,7 @@ def _resolve_single_repo_edges(repo_id: str, parsed_files: list[ParsedFile]) -> 
         file_local_symbols[pf.file_path] = local_syms
 
     # Follow __init__.py barrel re-exports (e.g. `from pkg import Foo` where `pkg/__init__.py` has `from .sub import Foo`)
-    for fpath, imp_map in file_import_maps.items():
+    for _fpath, imp_map in file_import_maps.items():
         for alias, fq in list(imp_map.items()):
             if "." in fq:
                 pkg_mod, sym = fq.rsplit(".", 1)

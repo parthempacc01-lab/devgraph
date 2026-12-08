@@ -606,7 +606,7 @@ class SQLiteHybridStore(BaseHybridStore):
         if languages:
             ph = ",".join("?" for _ in languages)
             sql += f" AND lower({alias}.language) IN ({ph})"
-            params.extend(l.lower() for l in languages)
+            params.extend(language.lower() for language in languages)
         if file_prefix:
             sql += f" AND {alias}.file_path LIKE ?"
             params.append(f"{file_prefix}%")

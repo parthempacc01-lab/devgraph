@@ -37,16 +37,29 @@ def apply_token_budget(
     top_k: int = 5,
     max_context_tokens: int = 3500,
 ) -> list[RetrievedChunk]:
-    """Keep up to top_k chunks without exceeding max_context_tokens."""
+    """Keep up to top_k deduplicated chunks without exceeding max_context_tokens."""
+    finer_files = {
+        c.file_path
+        for c in chunks
+        if c.node_type in (NodeType.FUNCTION, NodeType.METHOD, NodeType.CLASS)
+    }
     selected: list[RetrievedChunk] = []
+    seen_keys: set[tuple[str, str, int]] = set()
     used_tokens = 0
     for chunk in chunks:
         if len(selected) >= top_k:
             break
+        # Skip redundant module-level blobs when a finer-grained symbol from the same file is present
+        if chunk.node_type == NodeType.MODULE and chunk.file_path in finer_files and len(chunks) > top_k:
+            continue
+        dedup_key = (chunk.file_path, chunk.symbol_name, chunk.start_line)
+        if dedup_key in seen_keys:
+            continue
         text = chunk.enriched_text or chunk.code_text
         cost = estimate_tokens(text)
         if selected and used_tokens + cost > max_context_tokens:
             continue
+        seen_keys.add(dedup_key)
         selected.append(chunk)
         used_tokens += cost
     return selected
@@ -219,8 +232,8 @@ class OnnxInt8Reranker:
     """INT8 ONNX Runtime inference for BAAI/bge-reranker-base (<40ms CPU reranking)."""
 
     def __init__(self, onnx_path: Path, tokenizer_dir: Path, max_length: int = 512) -> None:
-        import onnxruntime as ort  # type: ignore
-        from tokenizers import Tokenizer  # type: ignore
+        import onnxruntime as ort
+        from tokenizers import Tokenizer
 
         opts = ort.SessionOptions()
         opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL

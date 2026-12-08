@@ -198,7 +198,10 @@ class DevGraphAgent:
         system_prompt = (
             "You are DevGraph, a precision codebase intelligence assistant. "
             "Answer ONLY using the provided evidence. "
-            "Cite every claim inline using [file_path:start_line-end_line] or [commit:short_hash]. "
+            "Format your response in three short sections: "
+            "1) **Direct Answer** (1-2 sentences), "
+            "2) **Evidence & Citations** (bullets with [file_path:start_line-end_line] or [commit:short_hash]), "
+            "3) **Related Symbols** (key callers, callees, or uncertain dynamic calls). "
             "If the evidence does not support answering the question, explicitly abstain."
         )
         user_prompt = (
@@ -267,19 +270,28 @@ class DevGraphAgent:
         chunks: list[RetrievedChunk],
         blast_radius: dict[str, Any],
     ) -> str:
-        lines: list[str] = []
         primary = chunks[0]
+        # 1. Direct Answer
         if primary.node_type == NodeType.COMMIT:
-            lines.append(
-                f"Based on Git history ({category.value}), the most relevant change is "
-                f"`{primary.symbol_name}` ({primary.docstring or 'commit'}) [commit:{primary.symbol_name}]."
+            direct = (
+                f"**Direct Answer**: Commit `{primary.symbol_name}` ({primary.docstring or 'change'}) "
+                f"is the primary match [commit:{primary.symbol_name}]."
+            )
+        elif blast_radius.get("found"):
+            impacted = blast_radius.get("total_impacted", 0)
+            direct = (
+                f"**Direct Answer**: `{blast_radius.get('symbol_name')}` "
+                f"[{primary.file_path}:{primary.start_line}-{primary.end_line}] has {impacted} "
+                f"upstream impacted symbol(s) across the call/inheritance graph."
             )
         else:
-            lines.append(
-                f"Based on `{primary.qualified_name or primary.symbol_name}` "
-                f"[{primary.file_path}:{primary.start_line}-{primary.end_line}] "
-                f"({category.value} retrieval):"
+            doc_hint = f" — {primary.docstring.splitlines()[0]}" if primary.docstring else ""
+            direct = (
+                f"**Direct Answer**: `{primary.qualified_name or primary.symbol_name}` is defined in "
+                f"[{primary.file_path}:{primary.start_line}-{primary.end_line}]{doc_hint}."
             )
+
+        lines: list[str] = [direct, "", "**Evidence & Citations**:"]
 
         if blast_radius.get("found"):
             upstream = blast_radius.get("upstream_callers", [])
@@ -324,6 +336,16 @@ class DevGraphAgent:
                     f"- **`{chunk.symbol_name}`** [{chunk.file_path}:{chunk.start_line}-{chunk.end_line}]: "
                     f"`{first_sig[:100]}`{commit_note}"
                 )
+
+        related: list[str] = []
+        seen_rel = {primary.symbol_name}
+        for chunk in chunks[1:5]:
+            if chunk.symbol_name not in seen_rel:
+                seen_rel.add(chunk.symbol_name)
+                related.append(f"`{chunk.symbol_name}` ({chunk.file_path})")
+        if related:
+            lines.append("")
+            lines.append(f"**Related Symbols**: {', '.join(related)}")
 
         return "\n".join(lines)
 

@@ -172,7 +172,7 @@ class GitHistoryExtractor:
             return []
 
         try:
-            from git import Repo  # type: ignore
+            from git import Repo
         except Exception as exc:  # pragma: no cover
             logger.warning("GitPython unavailable (%s); checking sidecar", exc)
             return self._load_sidecar(sidecar, max_commits) if sidecar.exists() else []
@@ -213,7 +213,7 @@ class GitHistoryExtractor:
                         parent_hashes=[p.hexsha for p in commit.parents],
                         author=commit.author.name or "unknown",
                         timestamp=commit.committed_datetime.date().isoformat(),
-                        message=commit.message.strip().splitlines()[0] if commit.message else "",
+                        message=str(commit.message).strip().splitlines()[0] if commit.message else "",
                         changed_files=sorted(set(changed_files)),
                         renames=renames,
                         hunks=hunks,

@@ -1,117 +1,162 @@
-# DevGraph — AST-Aware Codebase & Git-History GraphRAG Engine
+# DevGraph
 
-DevGraph is a $0-cost, local-first GraphRAG engine for software repositories. It pairs **Tree-sitter AST parsing** and **GitPython commit-to-function mapping** with **concurrent Dense + BM25 hybrid retrieval**, **Reciprocal Rank Fusion (RRF)**, **NetworkX k-hop graph expansion**, **cross-encoder reranking**, and a **LangGraph citation-verified agent**.
+**Local-first, Git-aware codebase intelligence.** DevGraph indexes a repository, builds a code and Git-history graph, and answers engineering questions with verified file-and-line citations.
 
-## Architecture
+It is designed for questions that basic text search and general chat struggle to answer reliably:
 
-```
-[Offline Ingestion Plane]
-  Target Repo ──► Tree-sitter Python AST ──► Code Nodes (Module/Class/Func/Method)
-              ──► GitPython Log & Diffs  ──► Commit Nodes + Diff Hunks
-                        │
-        ┌───────────────┴───────────────┐
-        ▼                               ▼
-  NetworkX DiGraph               Hybrid Indexer
-  (CALLS, IMPORTS, INHERITS,     (PostgreSQL pgvector HNSW + tsvector GIN,
-   CONTAINS, MODIFIED_BY)         or zero-setup SQLite FTS5 + NumPy fallback)
+- What breaks if I change this function?
+- Which callers, imports, or subclasses depend on this symbol?
+- Where was this behavior changed in Git history?
+- How does a request travel through the codebase?
 
-[Online Query Plane (<100ms Retrieval)]
-  User Query ──► Query Router (SYMBOL / STRUCTURAL / TEMPORAL / CONCEPTUAL)
-                    │
-        ┌───────────┼───────────┐
-        ▼           ▼           ▼
-   Vector Search  BM25 Search  Graph Traversal (1-2 hops)
-        └───────────┼───────────┘
-                    ▼
-       Reciprocal Rank Fusion (RRF, k=60)
-                    ▼
-       Cross-Encoder Reranker (Top 20 -> Top 5, <=3,500 tokens)
-                    ▼
-       LangGraph Agent + Citation Verifier ([file:start-end] / [commit:hash])
-```
+## Why DevGraph?
 
-## Quickstart (Local Zero-Dependency Mode)
+DevGraph keeps code analysis local while combining AST-aware symbols, hybrid retrieval, graph traversal, and commit mapping. It provides a repeatable evidence trail instead of relying on manually pasted chat context.
 
-Runs immediately on Python 3.11+ using embedded SQLite (`FTS5` + NumPy cosine) and NetworkX JSON persistence:
+| Capability | DevGraph |
+| --- | --- |
+| Local source-code indexing | Yes |
+| Exact file and line citations | Yes |
+| Git commit-to-symbol mapping | Yes |
+| Blast-radius and dependency analysis | Yes |
+| Public GitHub repository import | Yes |
+| Python, TypeScript/JavaScript, Go, Java, and Rust | Yes |
 
-```bash
+## Features
+
+- AST and structural extraction for Python, TypeScript/JavaScript, Go, Java, and Rust.
+- Incremental SHA-256 ingestion: only changed files are re-parsed and re-embedded.
+- Dense + BM25 hybrid retrieval, reciprocal-rank fusion, graph expansion, and reranking.
+- Code graph relationships: `CALLS`, `IMPORTS`, `INHERITS`, `CONTAINS`, and `MODIFIED_BY`.
+- Git-aware answers with commit citations and symbol-level diff mapping.
+- Built-in local web UI, REST API, SSE query streaming, repository filters, and graph explorer.
+- Public GitHub clone/import and sync endpoints; clones remain in DevGraph's local managed workspace.
+- SQLite + IVF-Flat ANN local mode, with optional PostgreSQL/pgvector support.
+
+## Quick start
+
+Requires Python 3.11+.
+
+```powershell
+git clone https://github.com/parthempacc01-lab/devgraph.git
+cd devgraph
 python -m venv .venv
-.venv\Scripts\activate          # Windows
+.\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
 
-### Run Tests & 60-Question 4-Stage Ablation
+Create a local `.env` file for a simple personal setup:
 
-```bash
+```env
+DEVGRAPH_AUTH_ENABLED=false
+DEVGRAPH_ALLOWED_REPO_ROOTS=["C:/Users/your-name"]
+```
+
+Start the app and open the local UI:
+
+```powershell
+python -m devgraph.cli serve --host 127.0.0.1 --port 8000
+```
+
+Visit [http://127.0.0.1:8000](http://127.0.0.1:8000). The interactive API documentation is at [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs).
+
+## Index a repository
+
+### Local folder
+
+```powershell
+python -m devgraph.cli ingest C:\path\to\repository --repo-id my-project
+python -m devgraph.cli query "What breaks if I change parse_token?" --repo-id my-project
+```
+
+The folder must be inside `DEVGRAPH_ALLOWED_REPO_ROOTS` when using the web API.
+
+### Public GitHub repository
+
+From the web UI, enter a repository ID and public HTTPS URL:
+
+```text
+Repository ID: fastapi
+GitHub URL:     https://github.com/fastapi/fastapi
+```
+
+Select **Clone & Register**, then **Ingest Selected**. DevGraph stores the checkout under `.devgraph_data/repos/`; it never sends repository source to a cloud service. Private repositories require authentication support and are intentionally not accepted by the public URL importer.
+
+## Example questions
+
+```text
+What does ingest_repository do?
+Which functions call resolve_repository_edges?
+What is the blast radius if search_dense changes?
+How does checkout_endpoint reach finalize_invoice?
+Why was parse_token modified recently?
+```
+
+## Architecture
+
+```text
+Repository / GitHub clone
+        │
+        ├── AST + structural parsing ──> symbols and relationships
+        ├── Git diffs ────────────────> commit-to-symbol links
+        └── embeddings + FTS ─────────> hybrid retrieval index
+                                        │
+Question ──> Dense + BM25 + exact symbol lookup ──> RRF ──> graph expansion
+                                        │
+                                  reranking + citation verification
+                                        │
+                         answer, citations, confidence, blast radius
+```
+
+## API overview
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /repos` | Register a local folder repository |
+| `POST /repos/github` | Clone and register a public GitHub repository |
+| `POST /repos/{repo_id}/sync` | Fetch the latest changes for a Git-backed repository |
+| `POST /ingest` | Incrementally index a registered repository |
+| `POST /query` | Return a grounded GraphRAG answer |
+| `POST /query/stream` | Stream query stages and final answer with SSE |
+| `GET /graph/visualize` | Return a visualization-ready graph subgraph |
+| `GET /graph/blast-radius/{symbol}` | Show upstream/downstream change impact |
+
+Authentication is enabled by default. Configure `DEVGRAPH_API_KEYS` or `DEVGRAPH_API_KEYS_FILE` for shared deployments. Disable it only for local personal development.
+
+## Quality checks
+
+```powershell
+pip install -e ".[dev]"
+ruff check devgraph eval tests
+mypy devgraph
+bandit -r devgraph -c pyproject.toml
+pip-audit -r requirements.txt --strict
 pytest -v
 python -m eval.run_ablation
 ```
 
-### CLI Usage
+GitHub Actions runs these checks on pushes and pull requests.
 
-```bash
-# Index a Python repository incrementally (SHA-256 hash tracking)
-python -m devgraph.cli ingest path/to/repo
+## Evaluation
 
-# Query via LangGraph agent with citation verification
-python -m devgraph.cli query "What breaks if I change parse_token?"
+The included synthetic ablation suite measures the impact of AST chunking, hybrid retrieval, graph expansion, and reranking. Run:
 
-# Start FastAPI server
-python -m devgraph.cli serve --host 127.0.0.1 --port 8000
+```powershell
+python -m eval.run_ablation
+python -m eval.benchmark_comparison
+python -m eval.benchmark_scale
 ```
 
-## Production Local Stack (Docker + Postgres pgvector + Ollama + INT8 ONNX)
+Use these as regression checks; validate performance on your own repositories before making production latency or quality claims.
 
-1. Start PostgreSQL (`pgvector`), Redis, and Ollama:
-   ```bash
-   docker compose up -d
-   docker exec -it devgraph-ollama ollama pull qwen2.5-coder:7b
-   ```
-2. Install optional ML extras (`sentence-transformers`, `onnxruntime`, `ragas`):
-   ```bash
-   pip install -r requirements-ml.txt
-   ```
-3. Copy `.env.example` to `.env` and switch:
-   - `DEVGRAPH_STORAGE_BACKEND=postgres`
-   - `DEVGRAPH_EMBEDDING_BACKEND=bge` (`BAAI/bge-small-en-v1.5`)
-   - `DEVGRAPH_RERANKER_BACKEND=onnx_int8` (`BAAI/bge-reranker-base`)
-   - `DEVGRAPH_LLM_BACKEND=ollama` (`qwen2.5-coder:7b`)
+## Optional production stack
 
-## API Endpoints
+For PostgreSQL/pgvector, Redis, and Ollama:
 
-- `GET /health` — Backend status and graph counts
-- `POST /ingest` — Incremental SHA-256 AST + Git ingestion
-- `POST /query` — Hybrid GraphRAG query with verified citations & blast radius
-- `GET /graph/blast-radius/{symbol_or_id}?hops=2` — Upstream callers & downstream callees
-- `GET /graph/cycles` — Circular module import detection
-- `GET /graph/coupled?top_n=10` — Highest fan-in/fan-out symbols
-- `GET /symbols/{symbol_or_id}/commits?limit=5` — Recent commits modifying a symbol
-- `GET /stats` — Indexed file, commit, and node statistics
+```powershell
+docker compose up -d
+docker exec -it devgraph-ollama ollama pull qwen2.5-coder:7b
+pip install -r requirements-ml.txt
+```
 
-## Measured 4-Stage Ablation (`eval/golden_set.json`, 60 Queries)
-
-Measured locally in zero-dependency mode (`local_hash` 384-dim + SQLite FTS5 + NetworkX + tuned heuristic cross-encoder):
-
-| Stage | Recall@5 | MRR | Faithfulness | Abstention Acc | p95 Latency (ms) |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| V1: Naive 500-char + Dense | 0.817 | 0.832 | 1.000 | 1.000 | 7.65 |
-| V2: AST Chunking + Dense | 0.922 | 0.967 | 1.000 | 1.000 | 9.35 |
-| V3: AST + Hybrid (Dense+BM25 RRF) + Graph 1-hop | 0.947 | 0.970 | 1.000 | 1.000 | 14.07 |
-| V4: V3 + Cross-Encoder Reranker | 0.983 | 0.970 | 1.000 | 1.000 | 21.06 |
-
-## Value Beyond Simple Search & ChatGPT-Style RAG (`eval/real_golden_set.json`, Real DevGraph Repo + Git History)
-
-Run `python -m eval.benchmark_comparison`:
-
-| System | Recall@5 | MRR | Multi-Hop Blast | Git Attribution | Verified Citations | Abstention Acc | p95 (ms) |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Simple Code Search (Keyword / Grep) | 0.609 | 0.708 | 0.533 | 0.417 | 0.000 | 0.000 | 20.39 |
-| Chat-Style Retrieval (500-char Dense RAG) | 0.532 | 0.588 | 0.433 | 0.417 | 0.000 | 0.000 | 1.64 |
-| DevGraph GraphRAG (AST + Hybrid + Graph + Git + Verifier) | 0.897 | 0.981 | 0.933 | 0.917 | 1.000 | 1.000 | 109.07 |
-
-- **100% Local & Private Indexing**: Zero cloud egress; SQLite FTS5 + IVF-Flat ANN + NetworkX run locally.
-- **Git-Aware Answers**: Maps commit diffs directly to AST functions (`[commit:hash]`).
-- **Blast-Radius Analysis**: 1–2 hop upstream callers & downstream callees, with dynamic Python calls explicitly labeled as uncertain.
-- **Verified Citations**: Every `[file:start-end]` and `[commit:hash]` is post-verified against retrieved AST nodes.
-
-See [DECISIONS.md](DECISIONS.md) for architecture trade-offs and symbol-resolution edge cases.
+See [DECISIONS.md](DECISIONS.md) for design trade-offs and [docs/OPERATIONS.md](docs/OPERATIONS.md) for operational guidance.

@@ -24,7 +24,7 @@ from devgraph.config import Settings
 from devgraph.embeddings.embedder import LocalHashEmbedder, tokenize_code
 from devgraph.ingestion.ast_parser import PythonASTExtractor
 from devgraph.ingestion.pipeline import IngestionPipeline
-from devgraph.models import CodeNode, NodeType, QueryResponse, RetrievedChunk
+from devgraph.models import NodeType, QueryResponse, RetrievedChunk
 from devgraph.retrieval.agent import DevGraphAgent
 from devgraph.retrieval.hybrid import HybridRetriever
 from devgraph.retrieval.reranker import HeuristicCrossEncoderReranker

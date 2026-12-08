@@ -13,7 +13,7 @@ from devgraph.config import Settings
 from devgraph.embeddings.embedder import LocalHashEmbedder
 from devgraph.ingestion.ast_parser import PythonASTExtractor
 from devgraph.ingestion.pipeline import IngestionPipeline
-from devgraph.models import CodeNode, NodeType, QueryCategory
+from devgraph.models import CodeNode, NodeType
 from devgraph.retrieval.agent import DevGraphAgent
 from devgraph.retrieval.hybrid import HybridRetriever
 from devgraph.retrieval.reranker import HeuristicCrossEncoderReranker

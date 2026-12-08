@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -10,11 +11,10 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from git import GitCommandError, Repo
-
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+from git import GitCommandError, Repo
 from pydantic import BaseModel, Field
 
 from devgraph.api.deps import DevGraphRuntime, create_runtime
@@ -32,6 +32,7 @@ from devgraph.models import IngestionStats, QueryResponse, RegisteredRepo, Searc
 from devgraph.observability import configure_logging
 
 STATIC_UI_PATH = Path(__file__).with_name("static") / "index.html"
+logger = logging.getLogger(__name__)
 
 
 class RegisterRepoRequest(BaseModel):
@@ -93,6 +94,28 @@ def clone_or_update_github_repo(clone_url: str, target: Path, branch: str | None
     except HTTPException:
         raise
     except (GitCommandError, OSError, ValueError) as exc:
+        msg = str(exc)
+        low = msg.lower()
+        if any(
+            tok in low
+            for tok in (
+                "authentication failed",
+                "could not read username",
+                "terminal prompts disabled",
+                "repository not found",
+                "not found",
+                "403",
+                "401",
+            )
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail=(
+                    "This GitHub repository appears to be private or does not exist. "
+                    "Public HTTPS repositories are supported without authentication; "
+                    "GitHub OAuth for private repositories is planned."
+                ),
+            ) from exc
         raise HTTPException(status_code=400, detail=f"Could not clone or update GitHub repository: {exc}") from exc
     return target.resolve()
 
@@ -234,6 +257,78 @@ def create_app(
             stats={"source": "github", "github_url": clone_url, "branch": req.branch},
         )
         return rt.store.register_repo(repo)
+
+    @app_instance.get("/repos/{repo_id}/branches")
+    def list_repo_branches(
+        repo_id: str,
+        _role: str = Depends(require_role("reader")),
+    ) -> dict[str, Any]:
+        rt = _rt()
+        rid = validate_repo_id(repo_id)
+        repo = rt.store.get_repo(rid)
+        if repo is None:
+            raise HTTPException(status_code=404, detail=f"Repository not registered: {rid}")
+        repo_path = Path(repo.root_path)
+        if not (repo_path / ".git").is_dir():
+            return {"repo_id": rid, "current_branch": None, "branches": []}
+        try:
+            git_repo = Repo(repo_path)
+            current = git_repo.active_branch.name if not git_repo.head.is_detached else None
+            branches = sorted({b.name for b in git_repo.branches})
+            if "origin" in [r.name for r in git_repo.remotes]:
+                try:
+                    raw_heads = str(git_repo.git.ls_remote("--heads", "origin"))
+                    for line in raw_heads.splitlines():
+                        if "refs/heads/" in line:
+                            branches.append(line.split("refs/heads/", 1)[1].strip())
+                except Exception as exc:
+                    logger.warning("Could not list remote branches for %s: %s", rid, exc)
+            return {
+                "repo_id": rid,
+                "current_branch": current,
+                "branches": sorted(set(branches)),
+            }
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"Could not list branches: {exc}") from exc
+
+    @app_instance.post("/repos/{repo_id}/sync")
+    def sync_github_repo(
+        repo_id: str,
+        branch: str | None = Query(default=None),
+        _role: str = Depends(require_role("ingestor")),
+    ) -> RegisteredRepo:
+        rt = _rt()
+        rid = validate_repo_id(repo_id)
+        registered = rt.store.get_repo(rid)
+        if registered is None:
+            raise HTTPException(status_code=404, detail=f"Repository not registered: {rid}")
+        target = Path(registered.root_path).resolve()
+        if not (target / ".git").is_dir():
+            raise HTTPException(status_code=400, detail="Sync is only supported for Git-backed repositories.")
+        try:
+            git_repo = Repo(target)
+            clone_url = git_repo.remotes.origin.url
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid Git remote: {exc}") from exc
+
+        selected_branch = branch or (registered.stats or {}).get("branch")
+        clone_or_update_github_repo(clone_url, target, selected_branch)
+        updated_stats = dict(registered.stats or {})
+        updated_stats["source"] = "github"
+        updated_stats["github_url"] = clone_url
+        if selected_branch:
+            updated_stats["branch"] = selected_branch
+        updated_stats["last_synced_at"] = datetime.now(timezone.utc).isoformat()
+        updated = RegisteredRepo(
+            repo_id=rid,
+            name=registered.name,
+            root_path=str(target),
+            created_at=registered.created_at,
+            last_ingested_at=registered.last_ingested_at,
+            status="synced",
+            stats=updated_stats,
+        )
+        return rt.store.register_repo(updated)
 
     @app_instance.get("/repos")
     def list_repos(_role: str = Depends(require_role("reader"))) -> dict[str, Any]:

@@ -510,15 +510,18 @@
                   const st = r.stats || {};
                   const statText = st.files_scanned !== undefined
                     ? `${st.files_scanned} files, ${st.nodes_indexed ?? "-"} nodes, ${st.edges_indexed ?? "-"} edges, ${st.commits_indexed ?? 0} commits`
-                    : "Not ingested yet";
-                  const badgeCls = r.status === "indexed" ? "ok" : "warn";
+                    : (st.source === "github" ? `Cloned (${st.branch || "default"})` : "Not ingested yet");
+                  const syncNote = st.last_synced_at ? ` • synced ${st.last_synced_at.slice(0, 16).replace("T", " ")}` : "";
+                  const badgeCls = r.status === "indexed" ? "ok" : (r.status === "synced" ? "accent" : "warn");
+                  const isGh = st.source === "github";
                   return `<tr>
                     <td><b>${escapeHtml(r.repo_id)}</b></td>
                     <td><span class="pill ${badgeCls}">${escapeHtml(r.status || "registered")}</span></td>
                     <td class="muted">${escapeHtml(r.root_path)}</td>
-                    <td class="muted">${escapeHtml(statText)}</td>
+                    <td class="muted">${escapeHtml(statText + syncNote)}</td>
                     <td>
                       <button class="secondary sm" onclick="selectRepo('${escapeJs(r.repo_id)}')">Use</button>
+                      ${isGh ? `<button class="secondary sm" onclick="syncRepo('${escapeJs(r.repo_id)}')">Sync Latest</button>` : ""}
                       <button class="sm" onclick="ingestRepo('${escapeJs(r.repo_id)}', false)">Ingest</button>
                       <button class="secondary sm" onclick="ingestRepo('${escapeJs(r.repo_id)}', true)">Re-index</button>
                       <button class="danger sm" onclick="deleteRepo('${escapeJs(r.repo_id)}')">Delete</button>
@@ -611,7 +614,7 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ repo_id, force_reindex }),
         });
-        const msg = `Ingested '${repo_id}': ${body.files_scanned} files, ${body.nodes_indexed} nodes upserted, ${body.edges_indexed} edges, ${body.commits_indexed} commits (${body.duration_ms} ms)`;
+        const msg = `Indexing complete for '${repo_id}': ${body.files_scanned} files scanned, ${body.nodes_indexed} nodes upserted, ${body.edges_indexed} edges, ${body.commits_indexed} commits (${body.duration_ms} ms).`;
         status.textContent = msg;
         showAlert(msg, "ok");
         await loadRepos();
@@ -622,6 +625,27 @@
         showAlert(e.message, "err");
       } finally {
         setLoading("btnIngestTop", false);
+      }
+    }
+
+    async function syncRepo(repo_id) {
+      const status = document.getElementById("repoStatus");
+      status.textContent = `Syncing latest commits for '${repo_id}'...`;
+      try {
+        let branchParam = "";
+        try {
+          const bdata = await apiFetch(`/repos/${encodeURIComponent(repo_id)}/branches`);
+          if (bdata.branches && bdata.branches.length > 1) {
+            const chosen = prompt(`Select branch to sync (${bdata.branches.join(", ")}):`, bdata.current_branch || bdata.branches[0]);
+            if (chosen) branchParam = `?branch=${encodeURIComponent(chosen.trim())}`;
+          }
+        } catch {}
+        const res = await apiFetch(`/repos/${encodeURIComponent(repo_id)}/sync${branchParam}`, { method: "POST" });
+        showAlert(`Synced '${res.repo_id}' to latest (${(res.stats && res.stats.branch) || "default branch"}). Click Ingest to update the index.`, "ok");
+        await loadRepos();
+      } catch (e) {
+        status.textContent = "Sync failed.";
+        showAlert(e.message, "err");
       }
     }
 
@@ -641,16 +665,36 @@
     function getSavedQueries() {
       try { return JSON.parse(localStorage.getItem("devgraph_saved_queries") || "[]"); } catch { return []; }
     }
+    function recordRecentQuery(query) {
+      if (!query) return;
+      try {
+        const list = JSON.parse(localStorage.getItem("devgraph_recent_queries") || "[]").filter(x => x !== query);
+        list.unshift(query);
+        localStorage.setItem("devgraph_recent_queries", JSON.stringify(list.slice(0, 6)));
+        renderSavedQueries();
+      } catch {}
+    }
+
     function renderSavedQueries() {
       const items = getSavedQueries();
+      let recent = [];
+      try { recent = JSON.parse(localStorage.getItem("devgraph_recent_queries") || "[]"); } catch {}
       const wrap = document.getElementById("savedQueriesWrap");
-      if (!items.length) { wrap.innerHTML = ""; return; }
-      wrap.innerHTML = `<span class="muted">Saved:</span> ` + items.map((q, idx) => `
-        <span class="pill accent" style="cursor:pointer;" onclick="loadSavedQuery(${idx})">
-          ${escapeHtml(q.label)}
-          <span onclick="event.stopPropagation(); deleteSavedQuery(${idx})" style="margin-left:5px;color:var(--err);font-weight:700;" title="Remove">×</span>
-        </span>
-      `).join("");
+      const parts = [];
+      if (items.length) {
+        parts.push(`<span class="muted">Saved:</span> ` + items.map((q, idx) => `
+          <span class="pill accent" style="cursor:pointer;" onclick="loadSavedQuery(${idx})">
+            ${escapeHtml(q.label)}
+            <span onclick="event.stopPropagation(); deleteSavedQuery(${idx})" style="margin-left:5px;color:var(--err);font-weight:700;" title="Remove">×</span>
+          </span>
+        `).join(""));
+      }
+      if (recent.length) {
+        parts.push(`<span class="muted" style="margin-left:6px;">Recent:</span> ` + recent.map(q => `
+          <button class="chip-btn" onclick="applySampleQuery('${escapeJs(q)}')">${escapeHtml(q.slice(0, 32))}${q.length > 32 ? "…" : ""}</button>
+        `).join(""));
+      }
+      wrap.innerHTML = parts.join(" ");
     }
     function saveCurrentQuery() {
       const query = document.getElementById("queryInput").value.trim();
@@ -697,6 +741,7 @@
     async function runQuery() {
       const query = document.getElementById("queryInput").value.trim();
       if (!query) { showAlert("Please enter a query.", "warn"); return; }
+      recordRecentQuery(query);
       const repo_id = selectedRepo();
       const filters = buildFilters();
       const useStream = document.getElementById("streamToggle").checked;
@@ -853,7 +898,7 @@
       const repo_id = selectedRepo();
       const center = centerOverride !== undefined ? centerOverride : document.getElementById("graphCenter").value.trim();
       const hops = document.getElementById("graphHops").value || "2";
-      const url = `/graph/visualize?repo_id=${encodeURIComponent(repo_id)}&hops=${encodeURIComponent(hops)}&max_nodes=50${center ? "&center=" + encodeURIComponent(center) : ""}`;
+      const url = `/graph/visualize?repo_id=${encodeURIComponent(repo_id)}&hops=${encodeURIComponent(hops)}&max_nodes=35${center ? "&center=" + encodeURIComponent(center) : ""}`;
       setLoading("btnVisualize", true, "Loading");
       try {
         const data = await apiFetch(url);
@@ -1077,7 +1122,6 @@
       }
 
       const nodeEls = [];
-      const alwaysLabelCount = nodes.length <= 14;
       for (const n of nodes) {
         const p = pos[n.id];
         const g = document.createElementNS(ns, "g");
@@ -1098,7 +1142,7 @@
         txt.setAttribute("font-size", n.is_center ? "12" : "10.5");
         txt.setAttribute("font-weight", n.is_center ? "700" : "500");
         txt.textContent = (n.label || "").slice(0, 26);
-        const defaultVisible = showAllLabels || alwaysLabelCount || n.is_center || n.hop <= 1;
+        const defaultVisible = showAllLabels || n.is_center;
         txt.style.display = defaultVisible ? "block" : "none";
         txt.style.pointerEvents = "none";
 
